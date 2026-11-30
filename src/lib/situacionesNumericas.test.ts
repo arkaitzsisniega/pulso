@@ -173,6 +173,8 @@ console.log("── Las cuatro situaciones ──");
   igual(textoCuando("pj_rival", fc("pj_rival").momentos, "it"),
         "1ª volta: a 15:00 dalla fine (1T)", "texto en italiano");
   igual(etiquetaCuando("en"), "When", "etiqueta en inglés");
+  igual(textoCuando("expulsion_rival", fc("expulsion_rival").momentos, "en"),
+        "#5: 1:30 left (2H), goal after 1:00", "en inglés la parte es 2H, no 2T (30/11)");
   // Sin dorsales (el informe sin roster): sale el nombre solo.
   igual(textoCuando("expulsion_nuestra", fila("expulsion_nuestra").momentos),
         "A: a falta de 10:00 (1T), gol a los 1:00", "sin dorsal, solo el nombre");
@@ -195,7 +197,7 @@ console.log("── Cuándo: 1.ª vez de cada parte, reloj hacia arriba, cómo a
   igual(textoCuando("pj_nuestro", f.momentos),
         "1.ª vez: a falta de 2:00 (1T) · a falta de 10:00 (2T)", "texto con las dos partes");
   igual(textoCuando("pj_nuestro", f.momentos, "en"),
-        "1st time: 2:00 left (1T) · 10:00 left (2T)", "y en inglés");
+        "1st time: 2:00 left (1H) · 10:00 left (2H)", "y en inglés");
   igual(falta(1199.999), 1200, "falta(): 1199,999 → 20:00, como formatCuentaAtras");
 
   const q = base([

@@ -403,8 +403,10 @@ function Situaciones(props: { inf: Informe; cuadro: CuadroSituaciones }) {
     <section className="ic-sec">
       <Titulo clave="inf_sec_situaciones" />
       <TablaSituaciones cuadro={props.cuadro} nos={props.inf.cabecera.nombreCorto}
-                        rival={props.inf.cabecera.rival} color="#fff" />
-      {/* blanco: en el clásico la cabecera ya va con el color del club de fondo (25/11) */}
+                        rival={props.inf.cabecera.rival} color={NUEVO ? COLOR : "#fff"} />
+      {/* blanco: en el clásico la cabecera ya va con el color del club de fondo (25/11).
+          Con el aspecto nuevo la cabecera es gris claro y el blanco no se leía
+          (30/11): ahí va el color del club. */}
     </section>
   );
 }
