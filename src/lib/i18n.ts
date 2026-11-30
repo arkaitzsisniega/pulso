@@ -1300,6 +1300,12 @@ export const CATALOGO: Record<string, Entrada> = {
   },
   res_jugador: { es: "Jugador", en: "Player", it: "Giocatore" },
   res_tiempos_total: { es: "Total", en: "Total", it: "Totale" },
+  res_filtro_parte: { es: "Ver", en: "Show", it: "Vedi" },
+  res_filtro_parte_nota: {
+    es: "Solo lo de la {parte}. El resultado de arriba es el del partido.",
+    en: "{parte} only. The score above is the full-match score.",
+    it: "Solo il {parte}. Il risultato in alto è quello della partita.",
+  },
   res_en_pista_badge: { es: "EN PISTA", en: "ON COURT", it: "IN CAMPO" },
   res_total_acumulado: { es: "Total acumulado", en: "Cumulative total", it: "Totale accumulato" },
 

@@ -940,6 +940,11 @@ input[type="date"].pz-in { padding-top: 0; padding-bottom: 0; }
 .pz-res-tabs button .pz-ico { width: 18px; height: 18px; }
 .pz-res-tabs button.on { background: var(--capa-3); color: var(--texto); box-shadow: inset 0 -3px 0 var(--marca-rojo); }
 .pz-res-tabs button:active { filter: brightness(1.15); }
+/* Total / 1ª / 2ª del resumen (30/11/2026): mismo segmentado que el inicio. */
+.pz-res-filtro { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 12px; }
+.pz-res-filtro .pz-seg { height: 40px; }
+.pz-res-filtro .pz-seg button { padding: 0 16px; font-size: 14px; }
+.pz-res-filtro .nota { font: 500 13px/1.3 var(--f-txt); color: var(--texto-2); }
 
 /* ── General: disparos y balón ── */
 .pz-res-cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }

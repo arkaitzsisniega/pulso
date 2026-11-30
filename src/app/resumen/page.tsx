@@ -21,6 +21,9 @@ import {
   DisparosNuevo, BalonNuevo, prefijo,
 } from "@/components/ResumenNuevo";
 import { Ico, sinEmojis } from "@/components/DirectoNuevo";
+import {
+  type FiltroParte, opcionesFiltroParte, partesDelFiltro, partidoDeParte, resumenIndividual,
+} from "@/lib/porParte";
 
 const PARTES: ParteId[] = ["1T", "2T", "PR1", "PR2"];
 
@@ -105,44 +108,6 @@ function descripcionEvento(ev: Evento, rival: string): string {
   }
 }
 
-/**
- * Reconstruye, recorriendo los eventos cronológicamente, la pista en
- * cada momento, y cuenta cuántos goles a favor (gf) y en contra (gc) ha
- * vivido cada jugador, además de goles propios + asistencias.
- */
-function calcularResumenIndividual(partido: Partido) {
-  const cfg = partido.config!;
-  // Estado de pista al inicio
-  const pi = cfg.pista_inicial;
-  let pista = new Set<string>([pi.portero, pi.pista1, pi.pista2, pi.pista3, pi.pista4]);
-
-  type Reg = { gf: number; gc: number; goles: number; asistencias: number };
-  const reg: Record<string, Reg> = {};
-  for (const n of cfg.convocados) reg[n] = { gf: 0, gc: 0, goles: 0, asistencias: 0 };
-
-  const eventosOrden = [...partido.eventos].sort(
-    (a, b) => (a.timestampReal || 0) - (b.timestampReal || 0)
-  );
-  for (const ev of eventosOrden) {
-    if (ev.tipo === "cambio") {
-      pista.delete(ev.sale);
-      pista.add(ev.entra);
-    } else if (ev.tipo === "gol") {
-      // Plus/minus para todos los que estaban en pista
-      for (const n of pista) {
-        if (!reg[n]) continue;
-        if (ev.equipo === "INTER") reg[n].gf += 1;
-        else reg[n].gc += 1;
-      }
-      if (ev.equipo === "INTER") {
-        if (ev.goleador && reg[ev.goleador]) reg[ev.goleador].goles += 1;
-        if (ev.asistente && reg[ev.asistente]) reg[ev.asistente].asistencias += 1;
-      }
-    }
-  }
-  return reg;
-}
-
 // Semáforo de minutos para tab Tiempos (excluye porteros del cálculo).
 function colorSemaforoMin(seg: number, max: number): string {
   if (max <= 0) return "bg-zinc-800";
@@ -170,6 +135,10 @@ export default function ResumenPage() {
   // «Editar datos del partido» (cabecera, 25/11/2026): ventana abierta o no.
   const [editandoCab, setEditandoCab] = useState(false);
   const [tab, setTab] = useState<"general" | "tiempos" | "individual" | "cronograma" | "disparos" | "analisis" | "editar">("general");
+  // Total / 1ª parte / 2ª parte (y prórrogas si las hubo), común a todas las
+  // pestañas menos «Editar» (pedido de Arkaitz, 29/11/2026: «en disparos solo
+  // veo el total»). Solo cambia lo que se ENSEÑA: ver lib/porParte.ts.
+  const [filtroParte, setFiltroParte] = useState<FiltroParte>("TOTAL");
   // Aspecto NUEVO (tanda 4 · 18/11/2026): mismas cuentas y mismos botones,
   // otro dibujo (components/ResumenNuevo.tsx + tema-nuevo.css, clases pz-pp).
   // Con el clásico, `ic` y `T` devuelven el texto tal cual: nada cambia.
@@ -197,6 +166,17 @@ export default function ResumenPage() {
   // disparos, así que esas vistas mienten (salen todas a cero). Los partidos
   // antiguos no llevan `modo` y se tratan como directo, igual que en db.ts.
   const esDirecto = (partido.modo ?? "directo") === "directo";
+  // El partido visto con el filtro de parte. Con «Total» es el MISMO objeto:
+  // la vista de siempre no cambia. La cabecera (resultado, estado, tanda) y
+  // «Editar» siguen usando el partido entero.
+  const opcionesParte = opcionesFiltroParte(partido);
+  const filtroEf: FiltroParte = opcionesParte.includes(filtroParte) ? filtroParte : "TOTAL";
+  const esPorteroRoster = (n: string) => ROSTER.find((j) => j.nombre === n)?.posicion === "PORTERO";
+  const vista = partidoDeParte(partido, filtroEf, esPorteroRoster);
+  const partesVista = partesDelFiltro(partido, filtroEf);
+  // Pestaña Tiempos: con «Total», una columna por parte; con una parte, ya es
+  // la columna principal y no se repite.
+  const partesCols = filtroEf === "TOTAL" ? partesJugadas : [];
   // Incorporaciones del portero rival por parte. Se derivan de los eventos
   // (que sí llevan `parte`); el contador plano `incorporacionesRival` solo
   // guarda el total del partido y no sirve para desglosar.
@@ -210,7 +190,7 @@ export default function ResumenPage() {
     (e) => e.tipo === "incorporacion_rival");
 
   // Eventos por parte (orden cronológico)
-  const eventosOrdenados = [...partido.eventos].sort((a, b) => {
+  const eventosOrdenados = [...vista.eventos].sort((a, b) => {
     const pa = PARTES.indexOf(a.parte);
     const pb = PARTES.indexOf(b.parte);
     if (pa !== pb) return pa - pb;
@@ -222,9 +202,13 @@ export default function ResumenPage() {
 
   // Tiempos por jugador
   const filasTiempos = cfg.convocados.map((nombre) => {
-    const t = partido.tiempos[nombre];
-    const enPista = partido.enPista.includes(nombre);
-    const liveExtra = (enPista && t?.turnoStart != null && partido.cronometro.ultimoStart != null)
+    const t = vista.tiempos[nombre];
+    // La pista de AHORA (y el turno que está corriendo) son de la parte
+    // actual: solo cuentan si se mira el total o esa parte. Si no, el «EN
+    // PISTA» de una parte ya acabada mentiría.
+    const cuentaVivo = filtroEf === "TOTAL" || filtroEf === partido.cronometro.parteActual;
+    const enPista = cuentaVivo && partido.enPista.includes(nombre);
+    const liveExtra = (cuentaVivo && enPista && t?.turnoStart != null && partido.cronometro.ultimoStart != null)
       ? (Date.now() - t.turnoStart) / 1000 : 0;
     const porParte: Record<ParteId, number> = t
       ? { ...t.porParte, [partido.cronometro.parteActual]: (t.porParte[partido.cronometro.parteActual] ?? 0) + liveExtra }
@@ -244,11 +228,11 @@ export default function ResumenPage() {
     .reduce((m, f) => Math.max(m, f.total), 0);
 
   // Plus/minus + goles + asistencias por jugador
-  const regIndiv = calcularResumenIndividual(partido);
+  const regIndiv = resumenIndividual(partido, filtroEf);
 
   // Filas individuales para la tabla de la pestaña "Individual"
   const filasIndiv = cfg.convocados.map((nombre) => {
-    const c = partido.acciones.porJugador[nombre] || null;
+    const c = vista.acciones.porJugador[nombre] || null;
     const r = regIndiv[nombre] || { gf: 0, gc: 0, goles: 0, asistencias: 0 };
     const esPortero = ROSTER.find((j) => j.nombre === nombre)?.posicion === "PORTERO";
     return { nombre, c, r, esPortero };
@@ -269,7 +253,7 @@ export default function ResumenPage() {
   }), { dpp:0,dpa:0,dpf:0,dpb:0,pf:0,pnf:0,robos:0,cortes:0,bdg:0,bdp:0 });
   // Acciones COLECTIVAS de equipo (pseudo-jugador #EQUIPO), mostradas APARTE:
   // recuperación de equipo = robos; pérdida de equipo = pf (forzada).
-  const _cEquipo = partido.acciones.porJugador[JUGADOR_EQUIPO];
+  const _cEquipo = vista.acciones.porJugador[JUGADOR_EQUIPO];
   const recEquipo = _cEquipo?.robos ?? 0;
   const perdEquipo = _cEquipo?.pf ?? 0;
 
@@ -391,6 +375,11 @@ export default function ResumenPage() {
       </div>
       )}
 
+      {/* TOTAL / 1ª / 2ª (/ prórrogas): para todas las pestañas menos Editar */}
+      {tab !== "editar" && opcionesParte.length > 0 && (
+        <SelectorParte nuevo={nuevo} opciones={opcionesParte} actual={filtroEf} onElegir={setFiltroParte} />
+      )}
+
       {/* TAB: GENERAL */}
       {tab === "general" && (
         <div className="space-y-4">
@@ -402,23 +391,23 @@ export default function ResumenPage() {
                 titulo={t("res_disparos")}
                 rival={cfg.rival}
                 filas={[
-                  { lbl: t("res_puerta"), nos: totalesEquipo.dpp, riv: partido.disparosRival.puerta },
-                  { lbl: t("res_palo"), nos: totalesEquipo.dpa, riv: partido.disparosRival.palo },
-                  { lbl: t("res_fuera"), nos: totalesEquipo.dpf, riv: partido.disparosRival.fuera },
-                  { lbl: t("res_bloqueados"), nos: totalesEquipo.dpb, riv: partido.disparosRival.bloqueado },
+                  { lbl: t("res_puerta"), nos: totalesEquipo.dpp, riv: vista.disparosRival.puerta },
+                  { lbl: t("res_palo"), nos: totalesEquipo.dpa, riv: vista.disparosRival.palo },
+                  { lbl: t("res_fuera"), nos: totalesEquipo.dpf, riv: vista.disparosRival.fuera },
+                  { lbl: t("res_bloqueados"), nos: totalesEquipo.dpb, riv: vista.disparosRival.bloqueado },
                   { lbl: t("res_total"), total: true,
                     nos: totalesEquipo.dpp+totalesEquipo.dpa+totalesEquipo.dpf+totalesEquipo.dpb,
-                    riv: partido.disparosRival.puerta+partido.disparosRival.palo+partido.disparosRival.fuera+partido.disparosRival.bloqueado },
+                    riv: vista.disparosRival.puerta+vista.disparosRival.palo+vista.disparosRival.fuera+vista.disparosRival.bloqueado },
                 ]}
-                pie={(partido.incorporacionesRival?.conDisparo ?? 0) > 0 ? (
+                pie={(vista.incorporacionesRival?.conDisparo ?? 0) > 0 ? (
                   <>
                     {ic("🧤")} {t("res_disparos_de_incorporacion", {
-                      n: partido.incorporacionesRival!.conDisparo,
-                      total: partido.disparosRival.puerta + partido.disparosRival.palo
-                             + partido.disparosRival.fuera + partido.disparosRival.bloqueado,
+                      n: vista.incorporacionesRival!.conDisparo,
+                      total: vista.disparosRival.puerta + vista.disparosRival.palo
+                             + vista.disparosRival.fuera + vista.disparosRival.bloqueado,
                     })}
                     <span className="suave">
-                      {" "}({t("res_incorporaciones_total", { n: partido.incorporacionesRival!.total })})
+                      {" "}({t("res_incorporaciones_total", { n: vista.incorporacionesRival!.total })})
                     </span>
                   </>
                 ) : undefined}
@@ -441,21 +430,21 @@ export default function ResumenPage() {
                       { lbl: t("res_de_equipo"), val: recEquipo },
                     ] },
                   esDirecto ? (
-                    hayEventosIncorporacion || (partido.incorporacionesRival?.total ?? 0) === 0 ? {
+                    hayEventosIncorporacion || (vista.incorporacionesRival?.total ?? 0) === 0 ? {
                       lbl: t("res_incorporaciones_titulo"), color: "var(--tm)", enFilas: true,
                       grande: <>
-                        {partesJugadas.reduce((a, p) => a + incorporacionesDe(p).con + incorporacionesDe(p).sin, 0)}
-                        <small> ({partesJugadas.reduce((a, p) => a + incorporacionesDe(p).con, 0)} {t("res_inc_con")})</small>
+                        {partesVista.reduce((a, p) => a + incorporacionesDe(p).con + incorporacionesDe(p).sin, 0)}
+                        <small> ({partesVista.reduce((a, p) => a + incorporacionesDe(p).con, 0)} {t("res_inc_con")})</small>
                       </>,
-                      detalle: partesJugadas.map((p) => {
+                      detalle: partesVista.map((p) => {
                         const inc = incorporacionesDe(p);
                         return { lbl: nombreParte(p),
                           val: <>{inc.con + inc.sin} <small>({inc.con} {t("res_inc_con")} · {inc.sin} {t("res_inc_sin")})</small></> };
                       }),
                     } : {
                       lbl: t("res_incorporaciones_titulo"), color: "var(--tm)",
-                      grande: partido.incorporacionesRival!.total,
-                      detalle: [{ lbl: t("res_inc_con"), val: partido.incorporacionesRival!.conDisparo }],
+                      grande: vista.incorporacionesRival!.total,
+                      detalle: [{ lbl: t("res_inc_con"), val: vista.incorporacionesRival!.conDisparo }],
                     }
                   ) : {
                     lbl: t("res_divididos"), color: "var(--tm)",
@@ -494,30 +483,30 @@ export default function ResumenPage() {
               <div className="bg-red-900/30 rounded-lg p-5">
                 <div className="text-xl text-red-300 font-bold mb-3">{cfg.rival}</div>
                 <div className="grid grid-cols-2 gap-x-5 gap-y-2 text-lg">
-                  <div className="flex justify-between"><span>{T("res_puerta")}</span><strong>{partido.disparosRival.puerta}</strong></div>
-                  <div className="flex justify-between"><span>{T("res_palo")}</span><strong>{partido.disparosRival.palo}</strong></div>
-                  <div className="flex justify-between"><span>{T("res_fuera")}</span><strong>{partido.disparosRival.fuera}</strong></div>
-                  <div className="flex justify-between"><span>{T("res_bloqueados")}</span><strong>{partido.disparosRival.bloqueado}</strong></div>
+                  <div className="flex justify-between"><span>{T("res_puerta")}</span><strong>{vista.disparosRival.puerta}</strong></div>
+                  <div className="flex justify-between"><span>{T("res_palo")}</span><strong>{vista.disparosRival.palo}</strong></div>
+                  <div className="flex justify-between"><span>{T("res_fuera")}</span><strong>{vista.disparosRival.fuera}</strong></div>
+                  <div className="flex justify-between"><span>{T("res_bloqueados")}</span><strong>{vista.disparosRival.bloqueado}</strong></div>
                 </div>
                 <div className="border-t border-red-700/50 mt-4 pt-3 flex justify-between text-red-200 text-2xl font-bold">
                   <span>{T("res_total")}</span>
-                  <strong>{partido.disparosRival.puerta+partido.disparosRival.palo+partido.disparosRival.fuera+partido.disparosRival.bloqueado}</strong>
+                  <strong>{vista.disparosRival.puerta+vista.disparosRival.palo+vista.disparosRival.fuera+vista.disparosRival.bloqueado}</strong>
                 </div>
                 {/* De los disparos en contra, cuántos salieron de una
                     incorporación del portero rival. Va DENTRO del cuadro de
                     disparos y en una línea, para poder leerlo de un vistazo al
                     acabar la parte o el partido (Arkaitz 22/8/2026). */}
-                {(partido.incorporacionesRival?.conDisparo ?? 0) > 0 && (
+                {(vista.incorporacionesRival?.conDisparo ?? 0) > 0 && (
                   <div className="mt-3 pt-2 border-t border-red-700/30
                                   text-sm text-red-300/90">
                     {prefijo(nuevo, "🧤")}{T("res_disparos_de_incorporacion", {
-                      n: partido.incorporacionesRival!.conDisparo,
-                      total: partido.disparosRival.puerta + partido.disparosRival.palo
-                             + partido.disparosRival.fuera + partido.disparosRival.bloqueado,
+                      n: vista.incorporacionesRival!.conDisparo,
+                      total: vista.disparosRival.puerta + vista.disparosRival.palo
+                             + vista.disparosRival.fuera + vista.disparosRival.bloqueado,
                     })}
                     <span className="text-red-400/70">
                       {" "}({T("res_incorporaciones_total", {
-                        n: partido.incorporacionesRival!.total,
+                        n: vista.incorporacionesRival!.total,
                       })})
                     </span>
                   </div>
@@ -561,9 +550,9 @@ export default function ResumenPage() {
                 <div className="bg-purple-900/30 rounded-lg p-5">
                   <div className="text-xl text-purple-300 font-bold mb-3">{T("res_incorporaciones_titulo")}</div>
                   <div className="text-lg space-y-2">
-                    {hayEventosIncorporacion || (partido.incorporacionesRival?.total ?? 0) === 0 ? (
+                    {hayEventosIncorporacion || (vista.incorporacionesRival?.total ?? 0) === 0 ? (
                       <>
-                        {partesJugadas.map((p) => {
+                        {partesVista.map((p) => {
                           const inc = incorporacionesDe(p);
                           return (
                             <div key={p} className="flex justify-between">
@@ -580,9 +569,9 @@ export default function ResumenPage() {
                         <div className="border-t border-purple-700/50 mt-3 pt-3 flex justify-between text-purple-200 text-xl font-bold">
                           <span>{T("res_total")}</span>
                           <strong className="tabular-nums">
-                            {partesJugadas.reduce((a, p) => a + incorporacionesDe(p).con + incorporacionesDe(p).sin, 0)}
+                            {partesVista.reduce((a, p) => a + incorporacionesDe(p).con + incorporacionesDe(p).sin, 0)}
                             <span className="font-normal text-base">
-                              {" "}({partesJugadas.reduce((a, p) => a + incorporacionesDe(p).con, 0)} {T("res_inc_con")})
+                              {" "}({partesVista.reduce((a, p) => a + incorporacionesDe(p).con, 0)} {T("res_inc_con")})
                             </span>
                           </strong>
                         </div>
@@ -592,9 +581,9 @@ export default function ResumenPage() {
                       <div className="flex justify-between">
                         <span>{T("res_total")}</span>
                         <strong className="tabular-nums">
-                          {partido.incorporacionesRival!.total}
+                          {vista.incorporacionesRival!.total}
                           <span className="text-purple-300 font-normal text-base">
-                            {" "}({partido.incorporacionesRival!.conDisparo} {T("res_inc_con")})
+                            {" "}({vista.incorporacionesRival!.conDisparo} {T("res_inc_con")})
                           </span>
                         </strong>
                       </div>
@@ -629,8 +618,8 @@ export default function ResumenPage() {
           <div className="bg-zinc-900 rounded-xl p-5">
             <h3 className="text-lg font-bold text-zinc-300 mb-4">{T("res_orden_faltas")}</h3>
             {(() => {
-              const partesConFaltas = partesJugadas.filter((p) =>
-                partido.eventos.some((e) => e.tipo === "falta" && e.equipo === "INTER" && e.parte === p)
+              const partesConFaltas = partesVista.filter((p) =>
+                vista.eventos.some((e) => e.tipo === "falta" && e.equipo === "INTER" && e.parte === p)
               );
               if (partesConFaltas.length === 0) {
                 return <p className="text-base text-zinc-500">{T("res_sin_faltas")}</p>;
@@ -638,7 +627,7 @@ export default function ResumenPage() {
               return (
                 <div className="space-y-3">
                   {partesConFaltas.map((p) => {
-                    const faltas = partido.eventos
+                    const faltas = vista.eventos
                       .filter((e) => e.tipo === "falta" && e.equipo === "INTER" && e.parte === p)
                       .sort((a, b) => (a.segundosParte || 0) - (b.segundosParte || 0));
                     return (
@@ -853,7 +842,7 @@ export default function ResumenPage() {
           </div>
 
           {/* Tanda (si hubo) */}
-          {huboTanda && (
+          {huboTanda && filtroEf === "TOTAL" && (
             <div className="bg-zinc-900 rounded-xl p-4">
               <h3 className="text-base font-bold text-zinc-300 mb-2">{T("res_tanda_titulo")}</h3>
               <div className="text-base space-y-1">
@@ -891,15 +880,15 @@ export default function ResumenPage() {
                 sobrante va a una columna vacía al final de la fila. */}
             <colgroup>
               <col style={{ width: "30%" }} />
-              <col style={{ width: `${Math.min(15, Math.floor(62 / (1 + partesJugadas.length)))}%` }} />
-              {partesJugadas.map((p) => <col key={p} style={{ width: `${Math.min(15, Math.floor(62 / (1 + partesJugadas.length)))}%` }} />)}
+              <col style={{ width: `${Math.min(15, Math.floor(62 / (1 + partesCols.length)))}%` }} />
+              {partesCols.map((p) => <col key={p} style={{ width: `${Math.min(15, Math.floor(62 / (1 + partesCols.length)))}%` }} />)}
               <col />
             </colgroup>
             <thead className="text-base text-zinc-400 border-b border-zinc-800">
               <tr>
                 <th className="text-left py-2 px-2">{T("res_jugador")}</th>
-                <th className="text-right px-2">{T("res_tiempos_total")}</th>
-                {partesJugadas.map((p) => (
+                <th className="text-right px-2">{filtroEf === "TOTAL" ? T("res_tiempos_total") : labelParte(filtroEf)}</th>
+                {partesCols.map((p) => (
                   <th key={p} className="text-right px-2">{labelParte(p)}</th>
                 ))}
                 <th />
@@ -922,7 +911,7 @@ export default function ResumenPage() {
                     <td className="text-right font-mono tabular-nums px-2 font-bold text-3xl">
                       {formatMMSS(f.total)}
                     </td>
-                    {partesJugadas.map((p) => (
+                    {partesCols.map((p) => (
                       <td key={p} className="text-right font-mono tabular-nums px-2 text-zinc-200 text-3xl">
                         {formatMMSS(f.porParte[p] ?? 0)}
                       </td>
@@ -938,7 +927,7 @@ export default function ResumenPage() {
                 <td className="text-right font-mono tabular-nums px-2 font-bold pt-3 text-xl">
                   {formatMMSS(filasTiempos.reduce((s, f) => s + f.total, 0))}
                 </td>
-                {partesJugadas.map((p) => (
+                {partesCols.map((p) => (
                   <td key={p} className="text-right font-mono tabular-nums px-2 pt-3 text-xl">
                     {formatMMSS(filasTiempos.reduce((s, f) => s + (f.porParte[p] ?? 0), 0))}
                   </td>
@@ -1046,17 +1035,17 @@ export default function ResumenPage() {
 
       {/* TAB: CRONOGRAMA */}
       {tab === "cronograma" && (
-        <Cronograma partido={partido} partesJugadas={partesJugadas} />
+        <Cronograma partido={partido} partesJugadas={partesJugadas} filtro={filtroEf} />
       )}
 
       {/* TAB: DISPAROS */}
       {tab === "disparos" && (
-        <PestanaDisparos partido={partido} partesJugadas={partesJugadas} />
+        <PestanaDisparos partido={partido} partesJugadas={partesJugadas} filtro={filtroEf} />
       )}
 
       {/* TAB: ANÁLISIS — datos derivados de los eventos del partido */}
       {tab === "analisis" && (
-        <PestanaAnalisis partido={partido} partesJugadas={partesJugadas} />
+        <PestanaAnalisis partido={partido} vista={vista} partesJugadas={partesVista} />
       )}
 
       {/* TAB: EDITAR — edición post-partido (Fase 2) */}
@@ -1127,7 +1116,48 @@ function nombreParte(p: ParteId): string {
   return t(`parte_${p.toLowerCase()}`);
 }
 
-function Cronograma(props: { partido: Partido; partesJugadas: ParteId[] }) {
+/** Selector común Total / 1ª parte / 2ª parte (/ prórrogas si las hubo).
+ *  Aspecto nuevo: el segmentado `pz-seg` de la casa; clásico: botones como
+ *  los de las pestañas. */
+function SelectorParte(props: {
+  nuevo: boolean;
+  opciones: FiltroParte[];
+  actual: FiltroParte;
+  onElegir: (f: FiltroParte) => void;
+}) {
+  const { nuevo, opciones, actual, onElegir } = props;
+  const lbl = (f: FiltroParte) => (f === "TOTAL" ? t("res_tiempos_total") : nombreParte(f));
+  const nota = actual === "TOTAL" ? null : t("res_filtro_parte_nota", { parte: nombreParte(actual) });
+  if (nuevo) {
+    return (
+      <div className="pz-res-filtro" data-filtro-parte="">
+        <div className="pz-seg" role="radiogroup" aria-label={t("res_filtro_parte")}>
+          {opciones.map((f) => (
+            <button key={f} type="button" role="radio" aria-checked={actual === f}
+              className={actual === f ? "on" : ""} onClick={() => onElegir(f)}>
+              {lbl(f)}
+            </button>
+          ))}
+        </div>
+        {nota && <span className="nota">{nota}</span>}
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2 mb-4 flex-wrap" data-filtro-parte="">
+      <span className="text-base text-zinc-400">{t("res_filtro_parte")}:</span>
+      {opciones.map((f) => (
+        <button key={f} type="button" onClick={() => onElegir(f)} aria-pressed={actual === f}
+          className={`px-4 py-2 rounded-lg text-base font-semibold whitespace-nowrap ${
+            actual === f ? "bg-sky-700" : "bg-zinc-800 hover:bg-zinc-700"
+          }`}>{lbl(f)}</button>
+      ))}
+      {nota && <span className="text-sm text-zinc-500 ml-1">{nota}</span>}
+    </div>
+  );
+}
+
+function Cronograma(props: { partido: Partido; partesJugadas: ParteId[]; filtro: FiltroParte }) {
   // Aspecto nuevo: emojis → iconos (con el clásico, el texto tal cual).
   const T = useTPP();
   const ic = useIcPP();
@@ -1135,8 +1165,9 @@ function Cronograma(props: { partido: Partido; partesJugadas: ParteId[] }) {
   const { partido, partesJugadas } = props;
   const cfg = partido.config!;
 
-  // Filtro: "todo" muestra todas las partes juntas, o una sola parte.
-  const [filtro, setFiltro] = useState<"todo" | ParteId>("todo");
+  // Filtro: "todo" muestra todas las partes juntas, o una sola parte. Lo
+  // manda el selector común de la página (Total / 1ª / 2ª…).
+  const filtro: "todo" | ParteId = props.filtro === "TOTAL" ? "todo" : props.filtro;
 
   // duracionParte ya está EN SEGUNDOS (cfg.duracionParte[p] = 1200 para 20').
   // Calculamos offsets absolutos del partido COMPLETO (todas las partes jugadas).
@@ -1281,25 +1312,10 @@ function Cronograma(props: { partido: Partido; partesJugadas: ParteId[] }) {
     return b > winStart && a < winEnd;
   });
 
-  // Selector de filtro: solo ofrece partes con minutos > 0.
-  const opcionesFiltro: Array<{ id: "todo" | ParteId; lbl: string }> = [
-    { id: "todo", lbl: t("res_crono_todo") },
-    ...partesJugadas.map((p) => ({ id: p, lbl: nombreParte(p) })),
-  ];
-
   return (
     <div className="bg-zinc-900 rounded-xl p-3">
       <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
         <h3 className="text-base font-bold text-zinc-300">{T("res_crono_titulo")}</h3>
-        <div className="flex gap-1 flex-wrap">
-          {opcionesFiltro.map((o) => (
-            <button key={o.id}
-              onClick={() => setFiltro(o.id)}
-              className={`px-3 py-1 rounded text-base font-semibold ${
-                filtro === o.id ? "bg-emerald-700" : "bg-zinc-800 hover:bg-zinc-700"
-              }`}>{o.lbl}</button>
-          ))}
-        </div>
       </div>
 
       {/* Leyenda */}
@@ -1490,14 +1506,15 @@ const ZONAS_PORT: string[][] = [
   ["P7","P8","P9"],
 ];
 
-function PestanaDisparos(props: { partido: Partido; partesJugadas: ParteId[] }) {
+function PestanaDisparos(props: { partido: Partido; partesJugadas: ParteId[]; filtro: FiltroParte }) {
   // Aspecto nuevo: emojis → iconos (con el clásico, el texto tal cual).
   const T = useTPP();
   const { partido, partesJugadas } = props;
   const cfg = partido.config!;
 
   const [equipo, setEquipo] = useState<"INTER" | "RIVAL">("INTER");
-  const [filtroParte, setFiltroParte] = useState<"todo" | ParteId>("todo");
+  // La parte la elige el selector común de la página.
+  const filtroParte: "todo" | ParteId = props.filtro === "TOTAL" ? "todo" : props.filtro;
 
   const partesFiltro: ParteId[] = filtroParte === "todo" ? partesJugadas : [filtroParte];
 
@@ -1619,17 +1636,6 @@ function PestanaDisparos(props: { partido: Partido; partesJugadas: ParteId[] }) 
             className={`px-4 py-2 rounded text-base font-bold ${equipo === "RIVAL" ? "bg-red-700" : "bg-zinc-800 hover:bg-zinc-700"}`}>
             {cfg.rival}
           </button>
-        </div>
-        <div className="text-zinc-500 text-base">·</div>
-        <div className="flex gap-1 flex-wrap">
-          <button onClick={() => setFiltroParte("todo")}
-            className={`px-3 py-1.5 rounded text-base font-semibold ${filtroParte === "todo" ? "bg-zinc-600" : "bg-zinc-800 hover:bg-zinc-700"}`}>{T("res_crono_todo")}</button>
-          {partesJugadas.map((p) => (
-            <button key={p} onClick={() => setFiltroParte(p)}
-              className={`px-3 py-1.5 rounded text-base font-semibold ${filtroParte === p ? "bg-zinc-600" : "bg-zinc-800 hover:bg-zinc-700"}`}>
-              {nombreParte(p)}
-            </button>
-          ))}
         </div>
         <div className="ml-auto text-base text-zinc-400">
           <strong className="text-xl text-white tabular-nums">{totalTiros}</strong> {T("resd_disparos_lbl")}
@@ -1755,12 +1761,15 @@ type ResultadoDisparoLocal = "PUERTA" | "PALO" | "FUERA" | "BLOQUEADO";
 // PESTAÑA ANÁLISIS — datos derivados de los eventos del partido
 // ────────────────────────────────────────────────────────────────
 
-function PestanaAnalisis(props: { partido: Partido; partesJugadas: ParteId[] }) {
+function PestanaAnalisis(props: { partido: Partido; vista: Partido; partesJugadas: ParteId[] }) {
   // Aspecto nuevo: emojis → iconos (con el clásico, el texto tal cual).
   const T = useTPP();
-  const { partido, partesJugadas } = props;
+  // `partido` entero (los quintetos de una parte salen de los cambios de las
+  // anteriores); `vista` = lo de la parte elegida (o el partido, en Total);
+  // `partesJugadas` = las partes que se enseñan con ese filtro.
+  const { partido, vista, partesJugadas } = props;
   const cfg = partido.config!;
-  const evs = partido.eventos;
+  const evs = vista.eventos;
 
   // ── 1) Quintetos iniciales por parte ──────────────────────────
   // Para 1T: cfg.pista_inicial.
@@ -1780,7 +1789,7 @@ function PestanaAnalisis(props: { partido: Partido; partesJugadas: ParteId[] }) 
     const partesPrevias = PARTES.slice(0, idxActual);
     const pista = [...inicial];
     // Aplicar cambios en orden cronológico de las partes previas
-    const cambiosPrevios = evs
+    const cambiosPrevios = partido.eventos
       .filter((e: any) => e.tipo === "cambio" && partesPrevias.includes(e.parte as ParteId))
       .sort((a: any, b: any) => (a.segundosPartido || 0) - (b.segundosPartido || 0));
     for (const c of cambiosPrevios as any[]) {
@@ -1817,7 +1826,7 @@ function PestanaAnalisis(props: { partido: Partido; partesJugadas: ParteId[] }) 
   };
   const efic: EficiencaRow[] = [];
   for (const nombre of cfg.convocados) {
-    const c = partido.acciones?.porJugador?.[nombre];
+    const c = vista.acciones?.porJugador?.[nombre];
     if (!c) continue;
     const disparos = (c.dpp || 0) + (c.dpa || 0) + (c.dpf || 0) + (c.dpb || 0);
     if (disparos === 0) continue;

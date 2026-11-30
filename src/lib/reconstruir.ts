@@ -124,10 +124,18 @@ function ordenarEventos(eventos: Evento[]): Evento[] {
  * Re-deriva agregados y re-sella los snapshots de marcador. Devuelve un nuevo
  * Partido con `eventos` ordenados + `marcador`/`stats`/`acciones`/`disparosRival`
  * recalculados. `tiempos`, `tanda` y el resto se mantienen intactos.
+ *
+ * `soloParte` (resumen por partes, 30/11/2026): si se da, se recorren TODOS
+ * los eventos (para saber quién estaba en pista y el marcador de cada gol),
+ * pero los agregados solo suman lo ocurrido en esa parte. OJO: entonces el
+ * `marcador` devuelto y el sellado de los eventos son los de ESA parte; quien
+ * lo use (lib/porParte.ts) se queda con los agregados y conserva sus eventos
+ * originales. Sin él, todo igual que siempre.
  */
 export function reconstruirAgregados(
   partido: Partido,
   esPortero: (nombre: string) => boolean,
+  soloParte?: ParteId,
 ): Partido {
   const eventos = ordenarEventos(partido.eventos);
 
@@ -161,7 +169,9 @@ export function reconstruirAgregados(
     const ev = { ...ev0, marcador: snap } as Evento;
 
     if (!esHijoPenalti) {
-      aplicarEfecto(ev, marcador, stats, acciones, disparosRival, enPista, esPortero);
+      if (!soloParte || ev.parte === soloParte) {
+        aplicarEfecto(ev, marcador, stats, acciones, disparosRival, enPista, esPortero);
+      }
     }
     if (ev.tipo === "gol") marcadorPorGolId[ev.id] = { ...ev.marcador };
 
