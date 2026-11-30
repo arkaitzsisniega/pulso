@@ -1,4 +1,4 @@
 :HL["/pulso/crono-juvenil/_next/static/chunks/0-x__mix5buqr.css","style"]
 :HL["/pulso/crono-juvenil/_next/static/chunks/16q7550mj0-kl.css","style"]
 :HL["/pulso/crono-juvenil/escudos/inter-verde.png","image"]
-0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"/_not-found","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"zo0rZuZqNziS6R7dByy8H"}
+0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"/_not-found","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"8kwJm3EilS2ZyqjT3bxVa"}
