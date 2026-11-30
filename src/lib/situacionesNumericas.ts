@@ -315,6 +315,14 @@ const TXT_CUANDO: Record<IdiomaCuando, Record<string, string>> = {
         gol: "gol dopo {t}", final: "fine partita dopo {t}", etiqueta: "Quando" },
 };
 
+/** La parte entre paréntesis, en el idioma del informe (30/11/2026: en inglés
+ *  salía «(2T)», que allí no se entiende). Lo que no está aquí sale tal cual. */
+const PARTE_CUANDO: Record<IdiomaCuando, Record<string, string>> = {
+  es: {},
+  en: { "1T": "1H", "2T": "2H", PR1: "ET1", PR2: "ET2" },
+  it: {},
+};
+
 /** «Cuándo» / «When» / «Quando», para la etiqueta de la línea. */
 export function etiquetaCuando(idioma: IdiomaCuando = "es"): string {
   return (TXT_CUANDO[idioma] ?? TXT_CUANDO.es).etiqueta;
@@ -328,7 +336,8 @@ export function textoCuando(clave: string, momentos: Momento[] | undefined,
   if (!momentos?.length) return "";
   const T = TXT_CUANDO[idioma] ?? TXT_CUANDO.es;
   const cuando = (m: Momento) =>
-    T.falta.replace("{t}", minutosSituacion(m.falta)).replace("{p}", m.parte);
+    T.falta.replace("{t}", minutosSituacion(m.falta))
+      .replace("{p}", (PARTE_CUANDO[idioma] ?? {})[m.parte] ?? m.parte);
   if (clave.startsWith("pj_")) return `${T.primera}: ${momentos.map(cuando).join(" · ")}`;
   return momentos.map((m) => {
     let quien = String(m.jugador ?? "").trim();
