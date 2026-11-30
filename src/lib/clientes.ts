@@ -117,7 +117,7 @@ const AZUL_PULSO: ParColor = { oscuro: "#4ea8ff", sol: "#0b5fd1" };
 //   nada. Cambiar una: ver cifrarPlantilla.mjs (VERIFICADORES) y
 //   scripts/clave_club.mjs.
 const HASH_PULSO =
-  "397e2dbe0f909d0b308b380fd0b8d4848b15ea3720808b623c2e76cc381371e0";
+  "e2b8feee288067c84f8685388f1d21a9b92400edd2c9c40fcb319bd1d9aa71b5";
 
 const CLIENTES: Record<string, ConfigCliente> = {
   inter: {
