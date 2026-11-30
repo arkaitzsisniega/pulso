@@ -44,7 +44,7 @@ const FILIAL = nombres(ejemploPrivado("filial"));
 const JUVENIL = nombres(ejemploPrivado("juvenil"));
 const [P1, P2] = INTER.slice(0, 2); // dos porteros del Inter de ejemplo
 
-/** El partido de ejemplo de la demo: terminado, en vídeo, con 244 acciones
+/** El partido de ejemplo de la demo: terminado, en vídeo, con 248 acciones
  *  (inventado a partir de uno de verdad con scripts/generar_partido_demo.ts).
  *  Es lo que sale de «Exportar JSON» (sin la etiqueta: de antes). */
 const ejemplo = (): Partido => JSON.parse(leer("../../public/_demo_partido.json"));
@@ -77,8 +77,8 @@ console.log("── 1 · Ida y vuelta: exportar → importar = el mismo partido 
   ok(r.ok, "el fichero del propio crono se acepta");
   if (r.ok) {
     ok(!("exportacion" in r.partido), "la etiqueta no se guarda en el aparato");
-    igual(sinMarca(r.partido), orig, "MISMO partido: config, marcador, tiempos, stats y las 244 acciones");
-    igual(r.partido.eventos.length, 244, "244 acciones");
+    igual(sinMarca(r.partido), orig, "MISMO partido: config, marcador, tiempos, stats y las 248 acciones");
+    igual(r.partido.eventos.length, 248, "248 acciones (244 + 2 rojas, el portero-jugador del rival y la vuelta tras la expulsión, 30/11)");
     igual(contarAcciones(r.partido), orig.eventos.length + orig.tanda.tiros.length, "contarAcciones = eventos + tiros de la tanda");
     igual(r.partido.importado, { el: AHORA + 5000, idOriginal: "demo_partido_1" }, "con la marca de importado");
     ok(r.club === "etiqueta" && !r.enCurso && !r.relojParado, "club por la etiqueta, terminado, reloj sin tocar");
