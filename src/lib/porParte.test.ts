@@ -201,6 +201,60 @@ ok(i1.A.goles === 1 && i1.B.asistencias === 1 && i1.D.gf === 1 && (i2.D.gc ?? 0)
   "goles, asistencias y +/− de la parte con la pista de ese momento");
 comprobarSuma(guardado, "inventado", esPortero);
 
+// ── El informe PDF por partes (construirInforme con `soloParte`) ──────────
+const { construirInforme } = await import("./informe.ts");
+type Inf = NonNullable<ReturnType<typeof construirInforme>>;
+/** Todos los números sumables del informe: equipo, jugadores, porteros,
+ *  quintetos, cuartetos, goles por jugada y resultado. */
+function numerosInforme(i: Inf): Record<string, number> {
+  const out: Record<string, number> = {};
+  const sum = (k: string, v: number) => { out[k] = (out[k] ?? 0) + (v || 0); };
+  sum("gf", i.cabecera.gf); sum("gc", i.cabecera.gc); sum("duracion", Math.round(i.cabecera.duracionTotal));
+  for (const lado of ["nosotros", "rival"] as const) {
+    for (const [k, v] of Object.entries(i[lado])) sum(`${lado}.${k}`, v as number);
+  }
+  [...i.jugadores, ...i.porteros].forEach((x, n) => {
+    for (const k of ["goles", "asistencias", "aPuerta", "fuera", "palo", "bloqueados", "disparos", "robos",
+      "cortes", "perdidas", "divididosGanados", "divididosPerdidos", "amarillas", "rojas", "faltas",
+      "gfPista", "gcPista", "paradas", "golesEncajados"] as const) sum(`j.${x.nombre}.${k}`, x[k]);
+    sum(`j.${x.nombre}.seg`, Math.round(x.segundos));
+    void n;
+  });
+  for (const q of i.quintetos) { const c = q.jugadores.join("|"); sum(`q.${c}.gf`, q.gf); sum(`q.${c}.gc`, q.gc); sum(`q.${c}.seg`, Math.round(q.segundos)); }
+  for (const q of i.cuartetos) { const c = q.jugadores.join("|"); sum(`c.${c}.gf`, q.gf); sum(`c.${c}.gc`, q.gc); sum(`c.${c}.seg`, Math.round(q.segundos)); }
+  for (const g of i.golesPorJugada) { sum(`jug.${g.jugada}.n`, g.nuestros); sum(`jug.${g.jugada}.r`, g.rival); }
+  return out;
+}
+function comprobarInforme(p: Partido, etiqueta: string, roster: { nombre: string; dorsal: string; posicion: string }[]) {
+  const ctx = { nombreCorto: "NOS", roster };
+  const total = numerosInforme(construirInforme(p, ctx)!);
+  const partes = partesDelFiltro(p, "TOTAL");
+  const suma: Record<string, number> = {};
+  for (const parte of partes) {
+    for (const [k, v] of Object.entries(numerosInforme(construirInforme(p, ctx, parte)!))) suma[k] = (suma[k] ?? 0) + v;
+  }
+  const claves = new Set([...Object.keys(total), ...Object.keys(suma)]);
+  // Segundos redondeados por parte: ±1 s por parte de tolerancia.
+  const distintas = [...claves].filter((k) => /seg$|duracion/.test(k)
+    ? Math.abs((total[k] ?? 0) - (suma[k] ?? 0)) > partes.length
+    : (total[k] ?? 0) !== (suma[k] ?? 0));
+  const anonimo = (k: string) => k.replace(/^(j|q|c)\.[^.]+/, "$1.<jugadores>");
+  ok(distintas.length === 0,
+    `informe ${etiqueta}: ${partes.join(" + ")} = Total en los ${claves.size} números del PDF`
+    + (distintas.length ? ` (distintos: ${distintas.slice(0, 8).map(anonimo).join(", ")})` : ""));
+}
+
+console.log("\ninforme por partes — partido inventado");
+const guardadoConReloj = { ...guardado, cronometro: { ...guardado.cronometro, segundosGuardadosPorParte: { "1T": 1200, "2T": 1200 } } } as Partido;
+const rosterInv = guardado.config!.convocados.map((nombre, i) => ({ nombre, dorsal: String(i + 1), posicion: PORTEROS.has(nombre) ? "PORTERO" : "CAMPO" }));
+const ctxInv = { nombreCorto: "NOS", roster: rosterInv };
+const f1 = construirInforme(guardadoConReloj, ctxInv, "1T")!, f2 = construirInforme(guardadoConReloj, ctxInv, "2T")!;
+ok(f1.cabecera.gf === 1 && f1.cabecera.gc === 0 && f2.cabecera.gf === 0 && f2.cabecera.gc === 1, "resultado de cada parte (1-0 y 0-1)");
+ok(f2.goles[0]?.marcador === "1-1", "el gol de la 2T lleva el marcador del partido (1-1), no el de la parte");
+ok(f1.tanda === null && f1.cabecera.duracionTotal === 1200, "parte: sin tanda y con su duración");
+ok(f2.porteros.find((x) => x.nombre === "MORA")?.golesEncajados === 1, "el gol de la 2T lo encaja MORA también en el informe");
+comprobarInforme(guardadoConReloj, "inventado", rosterInv);
+
 // ── Partido real (opcional) ──────────────────────────────────────────────
 const ruta = process.env.CRONO_PARTIDO_REAL;
 if (ruta) {
@@ -223,6 +277,9 @@ if (ruta) {
     const riv = v.disparosRival.puerta + v.disparosRival.palo + v.disparosRival.fuera + v.disparosRival.bloqueado;
     return `${parte}: ${nos}-${riv}`;
   });
+  // El informe, con la plantilla deducida de los porteros de arriba.
+  const rosterReal = (real.config!.convocados ?? []).map((nombre) => ({ nombre, dorsal: "", posicion: esP(nombre) ? "PORTERO" : "CAMPO" }));
+  comprobarInforme(real, "real", rosterReal);
   const rivT = real.disparosRival.puerta + real.disparosRival.palo + real.disparosRival.fuera + real.disparosRival.bloqueado;
   console.log(`     disparos (nos-rival) → ${porParte.join(" · ")} · Total: ${dispNos}-${rivT}`);
 }

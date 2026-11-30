@@ -109,8 +109,33 @@ function Tabla(props: { cols: React.ReactNode[]; alinearDerecha?: number;
   );
 }
 
-/** Comparativa nosotros / rival con una barra proporcional en medio. */
-function Comparativa(props: { filas: { etiqueta: string; a: number; b: number }[] }) {
+// ──────────────────────────────────────────────────────────────────────────
+// Por partes (30/11/2026): cada cifra es la del partido y, debajo y en
+// pequeño, la de cada parte («3 · 5»). Así el PDF no se repite tres veces y
+// las tablas no triplican sus columnas. Con una sola parte jugada no sale.
+// ──────────────────────────────────────────────────────────────────────────
+/** Cifra del partido con el reparto por partes debajo. */
+function CP(props: { v: React.ReactNode; partes?: React.ReactNode[] | null; vacioSiCero?: boolean }) {
+  const { v, partes, vacioSiCero = true } = props;
+  if (vacioSiCero && (v === 0 || v === "")) return null;
+  if (!partes || partes.length < 2) return <>{v}</>;
+  return (
+    <span className="inline-flex flex-col items-end leading-[1.05]">
+      <span>{v}</span>
+      <span className="text-[7px] font-normal text-zinc-400 tabular-nums">
+        {partes.map((x) => (x === 0 || x === "" ? "0" : x)).reduce<React.ReactNode[]>(
+          (acc, x, i) => (i ? [...acc, " · ", x] : [x]), [])}
+      </span>
+    </span>
+  );
+}
+
+/** Comparativa nosotros / rival con una barra proporcional en medio. Con
+ *  `pa`/`pb`, el reparto por partes de cada lado al lado de su cifra. */
+function Comparativa(props: { filas: { etiqueta: string; a: number; b: number; pa?: number[]; pb?: number[] }[] }) {
+  const reparto = (xs?: number[]) => (xs && xs.length > 1
+    ? <span className="text-[7.5px] font-normal text-zinc-400 tabular-nums">{xs.join("·")}</span> : null);
+  const ancho = props.filas.some((f) => f.pa && f.pa.length > 1) ? "w-16" : "w-7";
   return (
     <div className="space-y-1">
       {props.filas.map((f) => {
@@ -118,13 +143,13 @@ function Comparativa(props: { filas: { etiqueta: string; a: number; b: number }[
         const pct = total ? (f.a / total) * 100 : 50;
         return (
           <div key={f.etiqueta} className="flex items-center gap-2 text-[10px]">
-            <span className="w-7 text-right font-bold tabular-nums">{f.a}</span>
+            <span className={`${ancho} text-right font-bold tabular-nums`}>{reparto(f.pa)} {f.a}</span>
             <div className="flex h-2 flex-1 overflow-hidden rounded-sm bg-zinc-200">
               <div style={{ width: `${pct}%`, backgroundColor: MARCA_INFORME.color }} />
               <div style={{ width: `${100 - pct}%`, backgroundColor: MARCA_INFORME.colorRival }} />
             </div>
-            <span className="w-7 tabular-nums font-semibold"
-                  style={{ color: MARCA_INFORME.colorRival }}>{f.b}</span>
+            <span className={`${ancho} tabular-nums font-semibold`}
+                  style={{ color: MARCA_INFORME.colorRival }}>{f.b} {reparto(f.pb)}</span>
             <span className="w-36 text-right text-[9px] uppercase tracking-wide text-zinc-500">
               {f.etiqueta}
             </span>
@@ -240,25 +265,29 @@ function Puntos(props: { v: number; fuerte?: boolean }) {
 }
 
 /** Franja de cifras para leer el partido de un vistazo, antes de las tablas. */
-function Kpis(props: { inf: Informe }) {
+function Kpis(props: { inf: Informe; partes?: Informe[] }) {
   const { inf } = props;
+  const partes = props.partes && props.partes.length > 1 ? props.partes : null;
   const nuevo = useInformeNuevo();
-  const cajas: [string, string][] = [
-    [t("inf_kpi_disparos"), `${inf.nosotros.disparos} - ${inf.rival.disparos}`],
-    [t("inf_kpi_apuerta"), `${inf.nosotros.aPuerta} - ${inf.rival.aPuerta}`],
-    [t("inf_kpi_faltas"), `${inf.nosotros.faltas} - ${inf.rival.faltas}`],
-    [t("inf_kpi_duracion"), mmss(inf.cabecera.duracionTotal)],
+  const efect = (i: Informe) => (i.nosotros.aPuerta
+    ? `${Math.round((i.cabecera.gf / i.nosotros.aPuerta) * 100)} %` : "—");
+  // [etiqueta, cifra del partido, cifra de cada parte]
+  const caja = (et: string, f: (i: Informe) => string): [string, string, string[] | null] =>
+    [et, f(inf), partes ? partes.map(f) : null];
+  const cajas: [string, string, string[] | null][] = [
+    caja(t("inf_kpi_disparos"), (i) => `${i.nosotros.disparos} - ${i.rival.disparos}`),
+    caja(t("inf_kpi_apuerta"), (i) => `${i.nosotros.aPuerta} - ${i.rival.aPuerta}`),
+    caja(t("inf_kpi_faltas"), (i) => `${i.nosotros.faltas} - ${i.rival.faltas}`),
+    caja(t("inf_kpi_duracion"), (i) => mmss(i.cabecera.duracionTotal)),
   ];
-  const efectividad = inf.nosotros.aPuerta
-    ? Math.round((inf.cabecera.gf / inf.nosotros.aPuerta) * 100)
-    : null;
-  if (efectividad !== null) cajas.push([t("inf_kpi_efectividad"), `${efectividad} %`]);
+  if (inf.nosotros.aPuerta) cajas.push(caja(t("inf_kpi_efectividad"), efect));
   return (
     <div className="mb-4 grid grid-cols-5 gap-[3px]">
-      {cajas.map(([et, v]) => (
+      {cajas.map(([et, v, ps]) => (
         <div key={et} className={`bg-zinc-50 px-2 py-1.5 text-center${nuevo ? " in-kpi" : ""}`}>
           <p className="text-[13px] font-black leading-tight tabular-nums"
              style={{ color: MARCA_INFORME.color }}>{v}</p>
+          {ps && <p className="text-[7.5px] leading-tight tabular-nums text-zinc-500">{ps.join(" · ")}</p>}
           <p className="text-[7.5px] uppercase leading-tight tracking-wide text-zinc-500">{et}</p>
         </div>
       ))}
@@ -348,6 +377,19 @@ function InformeClasico(props: { nuevo: boolean }) {
   }
 
   const c = inf.cabecera;
+  // El mismo informe, parte a parte (solo si se jugó más de una).
+  const infPartes: Informe[] = partido && c.partesJugadas.length > 1
+    ? c.partesJugadas.map((pt) => construirInforme(partido, { nombreCorto: NOMBRE_CORTO_TC, roster: ROSTER }, pt)!)
+    : [];
+  const hayPartes = infPartes.length > 1;
+  /** Una cifra en cada parte (o null si no hay partes). */
+  const enPartes = <T,>(f: (i: Informe) => T): T[] | null => (hayPartes ? infPartes.map(f) : null);
+  /** La fila de un jugador (o portero) en cada parte, por su nombre. */
+  const filaEn = (i: Informe, nombre: string) =>
+    [...i.jugadores, ...i.porteros].find((x) => x.nombre === nombre);
+  const jp = (nombre: string, f: (x: FilaJugador) => React.ReactNode) =>
+    enPartes((i) => { const x = filaEn(i, nombre); return x ? f(x) : 0; });
+  const masMenosTxt = (v: number) => (v > 0 ? `+${v}` : v);
   const situaciones = partido ? disparosPorSituacion(partido, porterosDelRoster(partido), dorsalesDelRoster()) : null;
   const totalDivididos = (inf.nosotros.divididosGanados ?? 0)
     + (inf.nosotros.divididosPerdidos ?? 0);
@@ -421,7 +463,12 @@ function InformeClasico(props: { nuevo: boolean }) {
         </div>
       </header>
 
-      <Kpis inf={inf} />
+      <Kpis inf={inf} partes={infPartes} />
+      {hayPartes && (
+        <p className="-mt-3 mb-3 text-[8px] text-zinc-500">
+          {t("inf_leyenda_partes", { partes: c.partesJugadas.join(" · ") })}
+        </p>
+      )}
 
       {/* Quinteto inicial: lo primero que mira cualquiera que no vio el partido */}
       {inf.titulares.portero && (
@@ -488,34 +535,48 @@ function InformeClasico(props: { nuevo: boolean }) {
           <span className="w-7 text-zinc-500">{c.rival}</span>
           <span className="w-36" />
         </div>
-        <Comparativa filas={[
-          { etiqueta: t("inf_disparos"), a: inf.nosotros.disparos, b: inf.rival.disparos },
-          { etiqueta: t("inf_a_puerta"), a: inf.nosotros.aPuerta, b: inf.rival.aPuerta },
-          { etiqueta: t("inf_fuera"), a: inf.nosotros.fuera, b: inf.rival.fuera },
-          { etiqueta: t("inf_palo"), a: inf.nosotros.palo, b: inf.rival.palo },
-          { etiqueta: t("inf_bloqueados"), a: inf.nosotros.bloqueados, b: inf.rival.bloqueados },
-          { etiqueta: t("inf_faltas"), a: inf.nosotros.faltas, b: inf.rival.faltas },
-          { etiqueta: t("inf_amarillas"), a: inf.nosotros.amarillas, b: inf.rival.amarillas },
-          { etiqueta: t("inf_tm"), a: inf.nosotros.tiemposMuerto, b: inf.rival.tiemposMuerto },
-        ]} />
+        <Comparativa filas={([
+          [t("inf_disparos"), "disparos"],
+          [t("inf_a_puerta"), "aPuerta"],
+          [t("inf_fuera"), "fuera"],
+          [t("inf_palo"), "palo"],
+          [t("inf_bloqueados"), "bloqueados"],
+          [t("inf_faltas"), "faltas"],
+          [t("inf_amarillas"), "amarillas"],
+          [t("inf_tm"), "tiemposMuerto"],
+        ] as [string, keyof Informe["nosotros"]][]).map(([etiqueta, k]) => ({
+          etiqueta,
+          a: inf.nosotros[k] as number, b: inf.rival[k] as number,
+          pa: enPartes((i) => (i.nosotros[k] as number) ?? 0) ?? undefined,
+          pb: enPartes((i) => (i.rival[k] as number) ?? 0) ?? undefined,
+        }))} />
         <div className="mt-2 grid grid-cols-4 gap-2 text-[10px]">
-          {([
-            [t("inf_robos"), String(inf.nosotros.robos ?? 0)],
-            [t("inf_cortes"), String(inf.nosotros.cortes ?? 0)],
-            [t("inf_perdidas"), String(inf.nosotros.perdidas ?? 0)],
-            // Los divididos solo se cuentan revisando el vídeo: si nadie los
-            // contó, la caja no se pinta en vez de enseñar un 0/0 que parece
-            // que se pierden todos.
-            ...(totalDivididos > 0
-              ? [[t("inf_divididos"),
-                  `${inf.nosotros.divididosGanados}/${totalDivididos}`] as [string, string]]
-              : []),
-          ] as [string, string][]).map(([k, v], i) => (
-            <div key={i} className="rounded border border-zinc-200 px-2 py-1">
-              <div className="text-[8px] uppercase tracking-wide text-zinc-500">{k}</div>
-              <div className="text-sm font-bold tabular-nums">{v}</div>
-            </div>
-          ))}
+          {(() => {
+            const divi = (i: Informe) => `${i.nosotros.divididosGanados ?? 0}/${
+              (i.nosotros.divididosGanados ?? 0) + (i.nosotros.divididosPerdidos ?? 0)}`;
+            const cajas: [string, (i: Informe) => string][] = [
+              [t("inf_robos"), (i) => String(i.nosotros.robos ?? 0)],
+              [t("inf_cortes"), (i) => String(i.nosotros.cortes ?? 0)],
+              [t("inf_perdidas"), (i) => String(i.nosotros.perdidas ?? 0)],
+              // Los divididos solo se cuentan revisando el vídeo: si nadie los
+              // contó, la caja no se pinta en vez de enseñar un 0/0 que parece
+              // que se pierden todos.
+              ...(totalDivididos > 0 ? [[t("inf_divididos"), divi] as [string, (i: Informe) => string]] : []),
+            ];
+            return cajas.map(([k, f], i) => (
+              <div key={i} className="rounded border border-zinc-200 px-2 py-1">
+                <div className="text-[8px] uppercase tracking-wide text-zinc-500">{k}</div>
+                <div className="text-sm font-bold tabular-nums">
+                  {f(inf)}
+                  {hayPartes && (
+                    <span className="ml-1.5 text-[8px] font-normal text-zinc-400">
+                      ({infPartes.map(f).join(" · ")})
+                    </span>
+                  )}
+                </div>
+              </div>
+            ));
+          })()}
         </div>
       </Seccion>
 
@@ -537,8 +598,13 @@ function InformeClasico(props: { nuevo: boolean }) {
             cols={["", t("inf_jugador"), t("inf_min"), t("inf_val"),
                    t("inf_val_40"), t("inf_val_video")]}
             filas={inf.valoraciones.map((v) => [
-              v.dorsal, v.nombre + (v.portero ? " (P)" : ""), mmss(v.segundos),
-              <Puntos key="p" v={v.puntos} fuerte />,
+              v.dorsal, v.nombre + (v.portero ? " (P)" : ""),
+              <CP key="m" v={mmss(v.segundos)} partes={jp(v.nombre, (x) => mmss(x.segundos))} />,
+              <CP key="p" v={<Puntos v={v.puntos} fuerte />} vacioSiCero={false}
+                  partes={enPartes((i) => {
+                    const x = i.valoraciones.find((y) => y.nombre === v.nombre);
+                    return x ? x.puntos.toFixed(1).replace(".", ",") : "—";
+                  })} />,
               v.por40 === null ? "" : <Puntos key="r" v={v.por40} />,
               inf.hayVideo && v.puntosVideo
                 ? <Puntos key="v" v={v.puntosVideo} /> : "",
@@ -556,15 +622,23 @@ function InformeClasico(props: { nuevo: boolean }) {
                  t("inf_disp"), t("inf_pta"), t("inf_robos"), t("inf_cortes"),
                  t("inf_perd"), ...(totalDivididos > 0 ? [t("inf_bd")] : []),
                  t("inf_faltas"), "±"]}
-          filas={inf.jugadores.map((j) => [
-            j.dorsal, j.nombre, mmss(j.segundos), j.goles, j.asistencias,
-            j.disparos, j.aPuerta, j.robos, j.cortes, j.perdidas,
-            ...(totalDivididos > 0
-              ? [`${j.divididosGanados}/${j.divididosGanados + j.divididosPerdidos}`]
-              : []),
-            j.faltas,
-            j.masMenos > 0 ? `+${j.masMenos}` : j.masMenos,
-          ])}
+          filas={inf.jugadores.map((j) => {
+            const cp = (k: keyof FilaJugador) =>
+              <CP key={k} v={j[k] as number} partes={jp(j.nombre, (x) => x[k] as number)} />;
+            const divi = (x: FilaJugador) => `${x.divididosGanados}/${x.divididosGanados + x.divididosPerdidos}`;
+            return [
+              j.dorsal, j.nombre,
+              <CP key="m" v={mmss(j.segundos)} partes={jp(j.nombre, (x) => mmss(x.segundos))} />,
+              cp("goles"), cp("asistencias"),
+              cp("disparos"), cp("aPuerta"), cp("robos"), cp("cortes"), cp("perdidas"),
+              ...(totalDivididos > 0
+                ? [<CP key="bd" v={divi(j)} partes={jp(j.nombre, divi)} />]
+                : []),
+              cp("faltas"),
+              <CP key="pm" v={masMenosTxt(j.masMenos)} vacioSiCero={j.gfPista + j.gcPista === 0}
+                  partes={jp(j.nombre, (x) => masMenosTxt(x.masMenos))} />,
+            ];
+          })}
           nota={t("inf_nota_masmenos")}
         />
       </Seccion>
@@ -575,10 +649,16 @@ function InformeClasico(props: { nuevo: boolean }) {
           <Tabla
             cols={["Nº", t("inf_portero"), t("inf_min"), t("inf_paradas"),
                    t("inf_encajados"), t("inf_pct_parada")]}
-            filas={inf.porteros.map((p) => [
-              p.dorsal, p.nombre, mmss(p.segundos), p.paradas, p.golesEncajados,
-              p.pctParada === null ? "—" : `${p.pctParada}%`,
-            ])}
+            filas={inf.porteros.map((p) => {
+              const pct = (x: FilaJugador) => (x.pctParada === null ? "—" : `${x.pctParada}%`);
+              return [
+                p.dorsal, p.nombre,
+                <CP key="m" v={mmss(p.segundos)} partes={jp(p.nombre, (x) => mmss(x.segundos))} />,
+                <CP key="pa" v={p.paradas} partes={jp(p.nombre, (x) => x.paradas)} />,
+                <CP key="ge" v={p.golesEncajados} partes={jp(p.nombre, (x) => x.golesEncajados)} />,
+                <CP key="pc" v={pct(p)} vacioSiCero={false} partes={jp(p.nombre, pct)} />,
+              ];
+            })}
           />
         </Seccion>
       )}
@@ -600,7 +680,8 @@ function InformeClasico(props: { nuevo: boolean }) {
             filas={inf.rotaciones.map((r) => [
               r.dorsal, r.nombre,
               r.tramos.map((x) => `${mmss(x.desde)}–${mmss(x.hasta)}`).join("  "),
-              r.tramos.length, mmss(r.segundos),
+              r.tramos.length,
+              <CP key="m" v={mmss(r.segundos)} partes={jp(r.nombre, (x) => mmss(x.segundos))} />,
             ])}
             nota={t("inf_nota_rotaciones")}
           />
@@ -613,10 +694,19 @@ function InformeClasico(props: { nuevo: boolean }) {
           <Tabla
             alinearDerecha={1}
             cols={[t("inf_quinteto"), t("inf_min"), t("inf_gf"), t("inf_gc"), "±"]}
-            filas={inf.quintetos.slice(0, 10).map((q) => [
-              q.jugadores.join(" · "), mmss(q.segundos), q.gf, q.gc,
-              q.masMenos > 0 ? `+${q.masMenos}` : q.masMenos,
-            ])}
+            filas={inf.quintetos.slice(0, 10).map((q) => {
+              const clave = q.jugadores.join("|");
+              const en = <K,>(f: (x: Informe["quintetos"][number]) => K, cero: K) =>
+                enPartes((i) => { const x = i.quintetos.find((y) => y.jugadores.join("|") === clave); return x ? f(x) : cero; });
+              return [
+                q.jugadores.join(" · "),
+                <CP key="m" v={mmss(q.segundos)} partes={en((x) => mmss(x.segundos), "0:00")} />,
+                <CP key="gf" v={q.gf} partes={en((x) => x.gf, 0)} />,
+                <CP key="gc" v={q.gc} partes={en((x) => x.gc, 0)} />,
+                <CP key="pm" v={masMenosTxt(q.masMenos)} vacioSiCero={q.gf + q.gc === 0}
+                    partes={en((x) => masMenosTxt(x.masMenos), 0)} />,
+              ];
+            })}
             nota={t("inf_nota_quintetos")}
           />
         </Seccion>
@@ -628,10 +718,19 @@ function InformeClasico(props: { nuevo: boolean }) {
           <Tabla
             alinearDerecha={1}
             cols={[t("inf_cuarteto"), t("inf_min"), t("inf_gf"), t("inf_gc"), "±"]}
-            filas={inf.cuartetos.slice(0, 10).map((q) => [
-              q.jugadores.join(" · "), mmss(q.segundos), q.gf, q.gc,
-              q.masMenos > 0 ? `+${q.masMenos}` : q.masMenos,
-            ])}
+            filas={inf.cuartetos.slice(0, 10).map((q) => {
+              const clave = q.jugadores.join("|");
+              const en = <K,>(f: (x: Informe["cuartetos"][number]) => K, cero: K) =>
+                enPartes((i) => { const x = i.cuartetos.find((y) => y.jugadores.join("|") === clave); return x ? f(x) : cero; });
+              return [
+                q.jugadores.join(" · "),
+                <CP key="m" v={mmss(q.segundos)} partes={en((x) => mmss(x.segundos), "0:00")} />,
+                <CP key="gf" v={q.gf} partes={en((x) => x.gf, 0)} />,
+                <CP key="gc" v={q.gc} partes={en((x) => x.gc, 0)} />,
+                <CP key="pm" v={masMenosTxt(q.masMenos)} vacioSiCero={q.gf + q.gc === 0}
+                    partes={en((x) => masMenosTxt(x.masMenos), 0)} />,
+              ];
+            })}
             nota={t("inf_nota_cuartetos")}
           />
         </Seccion>
@@ -643,7 +742,13 @@ function InformeClasico(props: { nuevo: boolean }) {
           <Tabla
             alinearDerecha={1}
             cols={[t("inf_jugada"), c.nosotros, c.rival]}
-            filas={inf.golesPorJugada.map((g) => [g.jugada, g.nuestros, g.rival])}
+            filas={inf.golesPorJugada.map((g) => {
+              const en = (f: (x: { nuestros: number; rival: number }) => number) =>
+                enPartes((i) => { const x = i.golesPorJugada.find((y) => y.jugada === g.jugada); return x ? f(x) : 0; });
+              return [g.jugada,
+                <CP key="n" v={g.nuestros} partes={en((x) => x.nuestros)} />,
+                <CP key="r" v={g.rival} partes={en((x) => x.rival)} />];
+            })}
           />
         </Seccion>
       )}
@@ -724,7 +829,7 @@ function InformeClasico(props: { nuevo: boolean }) {
       {/* ── 9 · Métricas de vídeo ─────────────────────────────────────── */}
       {inf.hayVideo && (
         <Seccion titulo={t("inf_sec_video")} ico="inf_sec_video">
-          <TablaVideo jugadores={inf.jugadores} />
+          <TablaVideo jugadores={inf.jugadores} partes={infPartes} />
           {inf.porteros.some((p) => Object.keys(p.video).length > 0) && (
             <div className="mt-3">
               <p className="mb-1 text-[9px] uppercase tracking-wide text-zinc-500">
@@ -805,29 +910,43 @@ function InformeClasico(props: { nuevo: boolean }) {
 /** Tabla de duelos y 1x1 de los jugadores de campo. Solo se pinta si hay
  *  partido revisado con vídeo: en directo no da tiempo a contar esto y una
  *  tabla a cero diría que lo hacen fatal, cuando dice que nadie lo contó. */
-function TablaVideo(props: { jugadores: FilaJugador[] }) {
+function TablaVideo(props: { jugadores: FilaJugador[]; partes?: Informe[] }) {
   const con = props.jugadores.filter((j) => Object.keys(j.video).length > 0);
   if (!con.length) return null;
-  const par = (g?: number, p?: number) => {
+  const parTxt = (g?: number, p?: number) => {
     const total = (g ?? 0) + (p ?? 0);
     return total ? `${g ?? 0}/${total}` : "";
   };
+  const partes = props.partes && props.partes.length > 1 ? props.partes : null;
+  // Cada celda: la del partido y, debajo, la de cada parte (como en las demás tablas).
+  let jActual: FilaJugador | null = null;
+  const enP = (f: (v: Partial<FilaJugador["video"]>) => string | number) => (partes && jActual
+    ? partes.map((i) => {
+        const x = i.jugadores.find((y) => y.nombre === jActual!.nombre);
+        return x ? (f(x.video) || 0) : 0;
+      })
+    : null);
+  const par = (g?: number, p?: number, k1?: keyof FilaJugador["video"], k2?: keyof FilaJugador["video"]) =>
+    <CP v={parTxt(g, p)} partes={k1 && k2 ? enP((v) => parTxt(v[k1] as number, v[k2] as number)) : null} />;
   return (
     <Tabla
       cols={["Nº", t("inf_jugador"), t("inf_duelo_c"), t("inf_duelo_p"),
              t("inf_1x1_atq"), t("inf_1x1_def"), t("inf_anticipacion"), t("inf_pase_gol"),
              t("inf_ult_cob"), t("inf_corte_conex"), t("inf_conex_pivot"), t("inf_recibe_pivot")]}
-      filas={con.map((j) => [
-        j.dorsal, j.nombre,
-        par(j.video.duelC_g, j.video.duelC_p),
-        par(j.video.duelP_g, j.video.duelP_p),
-        par(j.video.unoAtq_g, j.video.unoAtq_p),
-        par(j.video.unoDef_g, j.video.unoDef_p),
-        par(j.video.antB, j.video.antM),
-        j.video.paseGol ?? 0,
-        j.video.ultCob ?? 0, j.video.corteConex ?? 0,
-        j.video.conexPivot ?? 0, j.video.recibePivot ?? 0,
-      ])}
+      filas={con.map((j) => {
+        jActual = j;
+        const uno = (k: keyof FilaJugador["video"]) =>
+          <CP v={(j.video[k] as number) ?? 0} partes={enP((v) => (v[k] as number) ?? 0)} />;
+        return [
+          j.dorsal, j.nombre,
+          par(j.video.duelC_g, j.video.duelC_p, "duelC_g", "duelC_p"),
+          par(j.video.duelP_g, j.video.duelP_p, "duelP_g", "duelP_p"),
+          par(j.video.unoAtq_g, j.video.unoAtq_p, "unoAtq_g", "unoAtq_p"),
+          par(j.video.unoDef_g, j.video.unoDef_p, "unoDef_g", "unoDef_p"),
+          par(j.video.antB, j.video.antM, "antB", "antM"),
+          uno("paseGol"), uno("ultCob"), uno("corteConex"), uno("conexPivot"), uno("recibePivot"),
+        ];
+      })}
       nota={t("inf_nota_video")}
     />
   );

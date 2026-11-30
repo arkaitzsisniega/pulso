@@ -105,6 +105,14 @@ export function partidoDeParte(
   };
 }
 
+/** Resultado de una parte (goles de esa parte, con las reglas del motor en
+ *  vivo: los penaltis/10 m/FSB enlazados a su gol no cuentan dos veces). */
+export function marcadorDeParte(
+  partido: Partido, parte: ParteId, esPortero: (nombre: string) => boolean,
+): { inter: number; rival: number } {
+  return reconstruirAgregados(partido, esPortero, parte).marcador;
+}
+
 /** Goles, asistencias y +/- (goles a favor y en contra vividos en pista) por
  *  jugador. Recorre TODOS los eventos para saber quién estaba en pista, pero
  *  solo cuenta los goles de la parte elegida. (Antes vivía dentro de la página

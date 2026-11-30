@@ -281,6 +281,11 @@ export const CATALOGO: Record<string, Entrada> = {
   inf_kpi_apuerta: { es: "A puerta", en: "On target", it: "In porta" },
   inf_kpi_faltas: { es: "Faltas", en: "Fouls", it: "Falli" },
   inf_kpi_duracion: { es: "Duración", en: "Duration", it: "Durata" },
+  inf_leyenda_partes: {
+    es: "Cada cifra es la del partido; debajo, en pequeño, la de cada parte ({partes}).",
+    en: "Each figure is the full-match one; below, in small print, each half ({partes}).",
+    it: "Ogni cifra è quella della partita; sotto, in piccolo, quella di ogni tempo ({partes}).",
+  },
   inf_kpi_efectividad: { es: "Efectividad", en: "Conversion", it: "Efficacia" },
   inf_sec_valoracion: { es: "Valoración del partido", en: "Match rating", it: "Valutazione della partita" },
   inf_val: { es: "Val.", en: "Rating", it: "Val." },

@@ -24,6 +24,7 @@ import type {
   ParteId,
 } from "./db";
 import { accionDeLanzamiento, esLanzamiento } from "./lanzamientos";
+import { marcadorDeParte, partidoDeParte } from "./porParte";
 
 // Solo TIPOS de ./db (más `lanzamientos`, que es puro), y el roster entra por
 // parámetro: así este módulo se puede probar con `node --experimental-strip-types`
@@ -409,20 +410,58 @@ export function valorar(f: FilaJugador): FilaValoracion {
   };
 }
 
-export function construirInforme(p: Partido, ctx: ContextoInforme): Informe | null {
+/** Segundo absoluto en que empieza y acaba una parte. */
+function ventanaParte(p: Partido, parte: ParteId): { desde: number; hasta: number } {
+  const inicios = iniciosDeParte(p);
+  const dur = (p.cronometro?.segundosGuardadosPorParte ?? {}) as Record<string, number>;
+  const cron = p.cronometro as { parteActual?: string; segundosParte?: number } | undefined;
+  let d = n(dur[parte]);
+  if (!d && cron?.parteActual === parte) d = n(cron.segundosParte);
+  const desde = inicios[parte] ?? 0;
+  return { desde, hasta: desde + d };
+}
+
+/**
+ * El informe del partido. Con `soloParte` (30/11/2026, el PDF por partes), el
+ * MISMO informe pero contando solo lo de esa parte: los contadores salen de
+ * lib/porParte.ts y la pista se sigue desde el principio del partido (el ± y
+ * los quintetos de la 2ª parte necesitan saber quién acabó la 1ª), recortada a
+ * la ventana de la parte. La cabecera (rival, fecha…) es la del partido; el
+ * resultado y la duración, los de la parte. Sin `soloParte`, todo igual.
+ */
+export function construirInforme(p: Partido, ctx: ContextoInforme, soloParte?: ParteId): Informe | null {
   const cfg = p.config;
   if (!cfg) return null;
   const { nombreCorto, roster } = ctx;
 
   const inicios = iniciosDeParte(p);
   const evs = (p.eventos ?? []) as Evento[];
-  const conT = evs
+  const conTodos = evs
     .map((e) => ({ ev: e, t: absoluto(e, inicios) }))
     .sort((a, b) => a.t - b.t);
-  const tramos = tramosDePista(p);
+  const conT = soloParte ? conTodos.filter(({ ev }) => ev.parte === soloParte) : conTodos;
+  const ventana = soloParte ? ventanaParte(p, soloParte) : null;
+  const tramos = ventana
+    ? tramosDePista(p)
+        .map((tr) => ({ ...tr, desde: Math.max(tr.desde, ventana.desde), hasta: Math.min(tr.hasta, ventana.hasta) }))
+        .filter((tr) => tr.hasta > tr.desde)
+    : tramosDePista(p);
   const dorsal = new Map(roster.map((j) => [j.nombre, j.dorsal]));
   const esPortero = new Set(
     roster.filter((j) => j.posicion === "PORTERO").map((j) => j.nombre));
+  // Lo que se cuenta (acciones, disparos del rival, faltas…, minutos): el
+  // partido entero o lo de la parte.
+  const pc = soloParte ? partidoDeParte(p, soloParte, (x) => esPortero.has(x)) : p;
+  // El marcador que lleva cada gol es el del partido, también mirando una parte.
+  const marcadorTrasGol = new Map<Evento, string>();
+  {
+    let a = 0, b = 0;
+    for (const { ev } of conTodos) {
+      if (ev.tipo !== "gol") continue;
+      if (String((ev as unknown as Record<string, unknown>).equipo) === "INTER") a += 1; else b += 1;
+      marcadorTrasGol.set(ev, `${a}-${b}`);
+    }
+  }
 
   const partesJugadas = PARTES.filter(
     (parte) => n((cfg.duracionParte as Record<string, number> | undefined)?.[parte]) > 0
@@ -430,12 +469,10 @@ export function construirInforme(p: Partido, ctx: ContextoInforme): Informe | nu
 
   // ── Goles ──────────────────────────────────────────────────────────────
   const goles: GolInforme[] = [];
-  let gfAcum = 0, gcAcum = 0;
   for (const { ev, t } of conT) {
     if (ev.tipo !== "gol") continue;
     const e = ev as unknown as Record<string, unknown>;
     const nuestro = String(e.equipo) === "INTER";
-    if (nuestro) gfAcum += 1; else gcAcum += 1;
     goles.push({
       minuto: mmss(n(e.segundosParte)),
       parte: ev.parte,
@@ -448,7 +485,7 @@ export function construirInforme(p: Partido, ctx: ContextoInforme): Informe | nu
       quinteto: (e.cuarteto as string[])?.length
         ? (e.cuarteto as string[])
         : enPistaEn(tramos, t),
-      marcador: `${gfAcum}-${gcAcum}`,
+      marcador: marcadorTrasGol.get(ev) ?? "",
       seg: t,
     });
   }
@@ -466,7 +503,7 @@ export function construirInforme(p: Partido, ctx: ContextoInforme): Informe | nu
     .sort((a, b) => (b.nuestros + b.rival) - (a.nuestros + a.rival));
 
   // ── Jugadores ──────────────────────────────────────────────────────────
-  const cont = (p.acciones?.porJugador ?? {}) as Record<string, ContadoresJugador>;
+  const cont = (pc.acciones?.porJugador ?? {}) as Record<string, ContadoresJugador>;
   const convocados = (cfg.convocados ?? []).filter((x) => !NO_SON_JUGADORES.has(x));
 
   // Goles a favor / en contra con cada uno en pista (el ±)
@@ -518,7 +555,7 @@ export function construirInforme(p: Partido, ctx: ContextoInforme): Informe | nu
 
   const filas: FilaJugador[] = convocados.map((nombre) => {
     const c = (cont[nombre] ?? {}) as ContadoresJugador;
-    const seg = n(p.tiempos?.[nombre]?.totalSegundos);
+    const seg = n(pc.tiempos?.[nombre]?.totalSegundos);
     const tj = tarjetasPorJugador.get(nombre) ?? { a: 0, r: 0 };
     const tiros = n(c.paradas) + n(c.golesEncajados);
     const video: Partial<ContadoresJugador> = {};
@@ -554,15 +591,16 @@ export function construirInforme(p: Partido, ctx: ContextoInforme): Informe | nu
 
   // ── Estadísticas de equipo ─────────────────────────────────────────────
   const suma = (f: (x: FilaJugador) => number) => filas.reduce((a, x) => a + f(x), 0);
-  const stats = p.stats ?? { faltas: {}, amarillas: {}, tiemposMuerto: {} };
+  const stats = pc.stats ?? { faltas: {}, amarillas: {}, tiemposMuerto: {} };
   const porParte = (clave: "faltas" | "amarillas" | "tiemposMuerto", lado: "inter" | "rival") =>
     PARTES.reduce((a, parte) => a + n(
       ((stats as Record<string, Record<string, Record<string, number>>>)[clave]?.[parte])?.[lado]
     ), 0);
 
-  const dr = p.disparosRival ?? { puerta: 0, fuera: 0, palo: 0, bloqueado: 0 };
-  const gf = n(p.marcador?.inter);
-  const gc = n(p.marcador?.rival);
+  const dr = pc.disparosRival ?? { puerta: 0, fuera: 0, palo: 0, bloqueado: 0 };
+  const marc = soloParte ? marcadorDeParte(p, soloParte, (x) => esPortero.has(x)) : p.marcador;
+  const gf = n(marc?.inter);
+  const gc = n(marc?.rival);
 
   const nosotrosStats: EquipoStats = {
     goles: gf,
@@ -661,7 +699,7 @@ export function construirInforme(p: Partido, ctx: ContextoInforme): Informe | nu
 
   // ── Goles en tramos de cinco minutos ────────────────────────────────────
   const TRAMO = 300;
-  const nTramos = Math.max(1, Math.ceil(duracionTotal(p) / TRAMO));
+  const nTramos = Math.max(1, Math.ceil((ventana ? ventana.hasta : duracionTotal(p)) / TRAMO));
   const golesPorTramo = Array.from({ length: nTramos }, (_, i) => ({
     etiqueta: `${i * 5}-${(i + 1) * 5}'`,
     nuestros: 0, rival: 0,
@@ -684,7 +722,8 @@ export function construirInforme(p: Partido, ctx: ContextoInforme): Informe | nu
   const tandaCruda = (p as unknown as Record<string, unknown>).tanda as
     | { marcador?: { inter?: number; rival?: number };
         tiros?: Record<string, unknown>[] } | undefined;
-  const tirosTanda = Array.isArray(tandaCruda?.tiros) ? tandaCruda!.tiros! : [];
+  // La tanda no es de ninguna parte: solo en el informe entero.
+  const tirosTanda = !soloParte && Array.isArray(tandaCruda?.tiros) ? tandaCruda!.tiros! : [];
   const tanda = tirosTanda.length === 0 ? null : {
     marcador: {
       inter: n(tandaCruda?.marcador?.inter),
@@ -808,7 +847,7 @@ export function construirInforme(p: Partido, ctx: ContextoInforme): Informe | nu
       modo: p.modo ?? "directo",
       partidoId: cfg.partido_id || undefined,
       partesJugadas,
-      duracionTotal: duracionTotal(p),
+      duracionTotal: ventana ? ventana.hasta - ventana.desde : duracionTotal(p),
     },
     goles,
     golesPorJugada,
