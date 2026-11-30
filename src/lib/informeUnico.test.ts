@@ -113,8 +113,14 @@ comprobar(demo, "partido de ejemplo de la demo");
     porParte: { "1T": 0, "2T": 600, PR1: 0, PR2: 0 } } as Partido["tiempos"][string];
   const inf2 = construirInformeCompleto(p2, { nombreCorto: "NOS", nombreLargo: "NOSOTROS", roster })!;
   console.log("\ninforme único — con cambio de portero (inventado)");
-  ok(inf2.quintetos !== null && inf2.quintetos.length > 0 && inf2.quintetos.every((x) => x.jugadores.length >= 4),
+  ok(inf2.quintetos !== null && inf2.quintetos.length > 0 && inf2.quintetos.every((x) => x.jugadores.length >= 3),
     "con dos porteros salen los quintetos (con el portero dentro)");
+  // Desde el 30/11/2026 el partido de la demo tiene una roja nuestra: 2 minutos
+  // con uno menos en pista. Esos bloques son los únicos más cortos, y no pasan
+  // de los 2:00 de la inferioridad.
+  const cortos = (inf2.quintetos ?? []).filter((x) => x.jugadores.length < 4);
+  ok(cortos.reduce((a, x) => a + x.segundos, 0) <= 120 + 1,
+    "los bloques con uno menos solo caben en los 2:00 de la expulsión");
 }
 if (process.env.CRONO_PARTIDO_REAL) {
   comprobar(JSON.parse(readFileSync(process.env.CRONO_PARTIDO_REAL, "utf8")) as Partido, "partido real (CRONO_PARTIDO_REAL)");
