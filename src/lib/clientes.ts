@@ -50,10 +50,10 @@ export interface ConfigCliente {
   idiomaFijo: IdiomaId | null;
   /** true = nombres ficticios (grabar/enseñar); false = roster real. */
   demo: boolean;
-  /** true = el informe del partido es el completo, igual que el del club y sin
-   *  carga física (`components/InformeCompleto.tsx`). false = el de siempre
-   *  (`app/informe/page.tsx`). El Inter y el filial van en false a propósito:
-   *  su informe no se toca. */
+  /** YA NO DECIDE NADA (30/11/2026): desde entonces todos los clientes sacan el
+   *  mismo informe (`components/InformeCompleto.tsx`). Se queda porque el alta
+   *  de clubes (`alta_club.py` del repo del club) lo sigue escribiendo; quitarlo
+   *  sería tocar dos repos para nada. */
   informeCompleto: boolean;
   /** true = la primera vez que se abre trae ya un partido de ejemplo guardado
    *  (`lib/partidoEjemplo.ts`). Solo la demo: el Inter y el filial, en false. */

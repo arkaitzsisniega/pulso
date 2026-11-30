@@ -125,6 +125,7 @@ const ICONO_SECCION: Record<string, string> = {
   ic_sec_matriz: "barras", ic_sec_mapas: "mapa", ic_sec_pases: "flecha",
   ic_sec_crono: "cronograma", ic_sec_rotaciones: "cambio", ic_sec_cuartetos: "grupo",
   ic_sec_tanda: "diana", ic_sec_tm: "reloj",
+  ic_sec_quintetos: "grupo", ic_sec_enpista: "persona", ic_sec_quien: "tendencia",
   // informe de Inter, filial y juvenil
   inf_sec_goles: "gol", inf_sec_equipo: "barras", inf_sec_valoracion: "tendencia",
   inf_sec_jugadores: "persona", inf_sec_porteros: "guante", inf_sec_cronograma: "cronograma",

@@ -29,6 +29,7 @@
 import type { ContadoresJugador, Evento, Flecha, ParteId, Partido } from "./db";
 import { accionDeLanzamiento, esLanzamiento } from "./lanzamientos";
 import { flechaSuficiente, zonasDeFlecha } from "./geometriaCampo";
+import { partidoDeParte } from "./porParte";
 
 export const PARTES_INFORME: ParteId[] = ["1T", "2T", "PR1", "PR2"];
 const ORDEN_PARTE: Record<string, number> = { "1T": 0, "2T": 1, PR1: 2, PR2: 3 };
@@ -96,6 +97,38 @@ export interface FilaCompleta {
   fc: number; fr: number; ta: number; tr: number; g: number; a: number;
   paradas: number; golesEncajados: number; bloqueos: number; postes: number;
   video: Record<string, number>;
+  /** Lo mismo parte a parte ([1.ª, 2.ª] o [1.ª, 2.ª, prórroga]); null si solo
+   *  se jugó una parte. Suma el total campo a campo (lo vigila el test). */
+  partes: CifrasParte[] | null;
+}
+
+/** Las cifras de un jugador que se reparten por partes. */
+export const CAMPOS_PARTE = [
+  "seg", "pf", "pnf", "robos", "cortes", "bdg", "bdp", "dp", "dpalo", "db", "df",
+  "fc", "fr", "ta", "tr", "g", "a", "paradas", "golesEncajados",
+] as const;
+export type CifrasParte = Record<typeof CAMPOS_PARTE[number], number>;
+
+/** «El equipo con cada jugador en pista» (30/11/2026): lo que hizo el equipo
+ *  mientras él estaba, sea o no él quien lo hizo. */
+export interface FilaEnPista {
+  nombre: string; dorsal: string; portero: boolean;
+  seg: number; turnos: number;
+  gf: number; gc: number;
+  /** Disparos del equipo y del rival con él en pista (goles incluidos) y, de
+   *  ellos, los que fueron a puerta o gol. */
+  df: number; dc: number; dfPuerta: number; dcPuerta: number;
+}
+
+/** «Quién mandó» (30/11/2026): los disparos de los dos en el tiempo. */
+export interface QuienMando {
+  total: number;
+  partes: { parte: ParteId; inicio: number; dur: number }[];
+  /** Cada disparo (goles incluidos), en segundo absoluto del partido. */
+  tiros: { seg: number; nuestro: boolean; puerta: boolean }[];
+  goles: { seg: number; nuestro: boolean; marcador: string }[];
+  tramos: { desde: number; nos: number; nosPuerta: number; riv: number; rivPuerta: number }[];
+  porParte: { parte: ParteId; nos: number; nosPuerta: number; riv: number; rivPuerta: number }[];
 }
 
 export interface FilaValoracion {
@@ -122,12 +155,16 @@ export interface Cronograma {
   goles: { x: number; nuestro: boolean }[];
   faltas: (MarcaFalta & { x: number })[];
   tarjetas: (MarcaTarjeta & { x: number })[];
+  /** Disparos que NO fueron gol (los goles ya van arriba), a puerta o no. */
+  disparos: { x: number; nuestro: boolean; puerta: boolean }[];
+  tiemposMuertos: { x: number; nuestro: boolean }[];
 }
 
 export interface RotacionParte {
   parte: ParteId;
   maxTurnos: number;
-  filas: { nombre: string; dorsal: string; portero: boolean; turnos: number[]; total: number }[];
+  /** `entradas[i]`: segundo de la parte en que empezó el turno i. */
+  filas: { nombre: string; dorsal: string; portero: boolean; turnos: number[]; entradas: number[]; total: number }[];
 }
 
 export interface FilaCuarteto {
@@ -180,6 +217,7 @@ export interface InformeCompleto {
     dt: Reparto; dp: Reparto; dtRival: Reparto; dpRival: Reparto;
     pf: Reparto; pnf: Reparto; robos: Reparto; cortes: Reparto;
     incorporaciones: Incorporaciones | null;
+    faltas: Reparto; faltasRival: Reparto;
   };
   titulares: Titular[];
   equipo: {
@@ -188,6 +226,8 @@ export interface InformeCompleto {
     dpalo: Reparto; dpaloRival: Reparto; db: Reparto; dbRival: Reparto;
     df: Reparto; dfRival: Reparto;
     perdidas: Reparto; robos: Reparto; cortes: Reparto;
+    faltas: Reparto; faltasRival: Reparto; amarillas: Reparto; amarillasRival: Reparto;
+    rojas: Reparto; rojasRival: Reparto; tm: Reparto; tmRival: Reparto;
     balance: number; bdg: number; bdp: number;
     video: Record<string, number>;
   };
@@ -216,6 +256,13 @@ export interface InformeCompleto {
   } | null;
   tanda: { tiros: TiroTandaInforme[]; nos: number; rival: number } | null;
   tiemposMuertos: { parte: ParteId; minuto: string; nuestro: boolean; nos: number; rival: number }[];
+  /** Partes jugadas, en el orden de `FilaCompleta.partes`. */
+  partesCifras: ("1T" | "2T" | "PR")[];
+  enPista: FilaEnPista[];
+  quienMando: QuienMando;
+  /** Quintetos (con el portero): SOLO si jugó más de un portero. Con uno solo
+   *  serían los cuartetos con un nombre más y no se enseñan. */
+  quintetos: { jugadores: string[]; segundos: number; gf: number; gc: number }[] | null;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -621,6 +668,7 @@ export function construirInformeCompleto(
     PUERTA: "dp", PALO: "dpalo", BLOQUEADO: "db", FUERA: "df",
   };
   const MAPA_LANZ: Record<string, Cat> = { PARADA: "dp", POSTE: "dpalo", FUERA: "df" };
+  const tirosAbs: { seg: number; nuestro: boolean; puerta: boolean; gol: boolean; parte: ParteId; segParte: number }[] = [];
   for (const ev of eventos) {
     const b = parteBucket(ev.parte);
     let cat: Cat | undefined;
@@ -642,6 +690,11 @@ export function construirInformeCompleto(
     if (!cat) continue;
     if (equipo === "INTER") catNos[cat][b] += 1;
     else if (equipo === "RIVAL") catRival[cat][b] += 1;
+    else continue;
+    tirosAbs.push({
+      seg: offsets[ev.parte] + n(ev.segundosParte), nuestro: equipo === "INTER",
+      puerta: cat === "dp", gol: equipoDelGol(ev) !== null, parte: ev.parte, segParte: n(ev.segundosParte),
+    });
   }
   const suma3 = (x: number[]) => x[0] + x[1] + x[2];
   const sumaCats = (c: Record<Cat, number[]>): number[] => [0, 1, 2].map(
@@ -800,8 +853,62 @@ export function construirInformeCompleto(
       paradas: n(c.paradas), golesEncajados: n(c.golesEncajados),
       bloqueos: bloqueos.get(u) ?? 0, postes: postes.get(u) ?? 0,
       video,
+      partes: null,
     };
   });
+
+  // ── Cada jugador, parte a parte (30/11/2026) ────────────────────────────
+  // Los contadores de una parte salen de sus eventos con las reglas del motor
+  // en vivo (lib/porParte.ts); las faltas, tarjetas, goles y asistencias, de
+  // los eventos de esa parte. 1.ª, 2.ª y la prórroga junta, como el reparto
+  // del equipo. Con una sola parte jugada no hay nada que repartir.
+  const partesJugadasReales = PARTES_INFORME.filter((pt) => eventos.some((e) => e.parte === pt)
+    || Object.values(p.tiempos ?? {}).some((t2) => n(t2.porParte?.[pt]) > 0));
+  const partesCifras: ("1T" | "2T" | "PR")[] = (["1T", "2T", "PR"] as const).filter((b) =>
+    partesJugadasReales.some((pt) => (b === "PR" ? pt === "PR1" || pt === "PR2" : pt === b)));
+  if (partesCifras.length > 1) {
+    const idx = (pt: string) => partesCifras.indexOf(pt === "1T" ? "1T" : pt === "2T" ? "2T" : "PR");
+    const cero = (): CifrasParte => Object.fromEntries(CAMPOS_PARTE.map((k) => [k, 0])) as CifrasParte;
+    const porNombre = new Map<string, CifrasParte[]>();
+    for (const f of filas) {
+      const cs = partesCifras.map(cero);
+      if (cs[idx("1T")]) cs[idx("1T")].seg = f.seg1;
+      if (idx("2T") >= 0) cs[idx("2T")].seg = f.seg2;
+      if (idx("PR") >= 0) cs[idx("PR")].seg = f.segPR;
+      porNombre.set(up(f.nombre), cs);
+    }
+    const esP = (x: string) => porteros.has(up(x));
+    for (const pt of partesJugadasReales) {
+      const i = idx(pt);
+      const vista = partidoDeParte(p, pt, esP);
+      for (const [nom, c] of Object.entries(vista.acciones?.porJugador ?? {})) {
+        const cs = porNombre.get(up(nom));
+        if (!cs) continue;
+        const x = c as ContadoresJugador;
+        cs[i].pf += n(x.pf); cs[i].pnf += n(x.pnf); cs[i].robos += n(x.robos); cs[i].cortes += n(x.cortes);
+        cs[i].bdg += n(x.bdg); cs[i].bdp += n(x.bdp);
+        cs[i].dp += n(x.dpp); cs[i].dpalo += n(x.dpa); cs[i].db += n(x.dpb); cs[i].df += n(x.dpf);
+        cs[i].paradas += n(x.paradas); cs[i].golesEncajados += n(x.golesEncajados);
+      }
+    }
+    for (const ev of ordenados) {
+      const i = idx(ev.parte);
+      if (ev.tipo === "falta") {
+        const cs = porNombre.get(up(ev.jugador));
+        if (cs) cs[i][ev.equipo === "INTER" ? "fc" : "fr"] += 1;
+      } else if ((ev.tipo === "amarilla" || ev.tipo === "roja") && ev.equipo === "INTER") {
+        const cs = porNombre.get(up(ev.jugador));
+        if (cs) cs[i][ev.tipo === "roja" ? "tr" : "ta"] += 1;
+      }
+    }
+    for (const g of goles) {
+      if (!g.nuestro) continue;
+      const i = idx(g.parte);
+      if (g.goleador) { const cs = porNombre.get(g.goleador); if (cs) cs[i].g += 1; }
+      if (g.asistente) { const cs = porNombre.get(g.asistente); if (cs) cs[i].a += 1; }
+    }
+    for (const f of filas) f.partes = porNombre.get(up(f.nombre)) ?? null;
+  }
 
   const hayVideo = filas.some((f) => Object.keys(f.video).length > 0);
   const bdgTotal = filas.reduce((a, f) => a + f.bdg, 0);
@@ -912,18 +1019,24 @@ export function construirInformeCompleto(
     goles: goles.map((g) => ({ x: xDe(g.parte, g.segParte), nuestro: g.nuestro })),
     faltas: faltas.map((f) => ({ ...f, x: xDe(f.parte, f.seg) })),
     tarjetas: tarjetas.map((f) => ({ ...f, x: xDe(f.parte, f.seg) })),
+    disparos: tirosAbs.filter((x) => !x.gol)
+      .map((x) => ({ x: xDe(x.parte, x.segParte), nuestro: x.nuestro, puerta: x.puerta })),
+    tiemposMuertos: ordenados.filter((ev) => ev.tipo === "tiempo_muerto").map((ev) => ({
+      x: xDe(ev.parte, n(ev.segundosParte)),
+      nuestro: (ev as unknown as { equipo: string }).equipo === "INTER",
+    })),
   };
 
   // ── Rotaciones por turno y parte ────────────────────────────────────────
   const rotaciones: RotacionParte[] = [];
   for (const pt of PARTES_INFORME) {
     const filasRot = filas.filter((f) => f.segTotal > 0).map((f) => {
-      const turnos = (rec.intervalos[pt]?.[up(f.nombre)] ?? [])
-        .map(([a, b]) => b - a)
-        .filter((d) => d >= TRAMO_MINIMO_SEG)
-        .map((d) => Math.round(d));
+      const validos = (rec.intervalos[pt]?.[up(f.nombre)] ?? [])
+        .filter(([a, b]) => b - a >= TRAMO_MINIMO_SEG);
+      const turnos = validos.map(([a, b]) => Math.round(b - a));
       return {
         nombre: f.nombre, dorsal: f.dorsal, portero: f.portero, turnos,
+        entradas: validos.map(([a]) => Math.round(a)),
         total: turnos.reduce((a, b) => a + b, 0),
       };
     });
@@ -1114,6 +1227,83 @@ export function construirInformeCompleto(
       rival: n(ev.marcador?.rival),
     }));
 
+  // ── Faltas, tarjetas y tiempos muertos por parte (de los eventos) ───────
+  const cubos = () => [0, 0, 0];
+  const cF = { nos: cubos(), riv: cubos() }, cA = { nos: cubos(), riv: cubos() };
+  const cR = { nos: cubos(), riv: cubos() }, cT = { nos: cubos(), riv: cubos() };
+  for (const ev of eventos) {
+    const lado = (ev as unknown as { equipo?: string }).equipo === "INTER" ? "nos" : "riv";
+    const b = parteBucket(ev.parte);
+    if (ev.tipo === "falta") cF[lado][b] += 1;
+    else if (ev.tipo === "amarilla") cA[lado][b] += 1;
+    else if (ev.tipo === "roja") cR[lado][b] += 1;
+    else if (ev.tipo === "tiempo_muerto") cT[lado][b] += 1;
+  }
+  const repC = (c: number[]) => rep(suma3(c), c);
+
+  // ── El equipo con cada jugador en pista ─────────────────────────────────
+  const TURNO_CUENTA_SEG = 15;
+  const enPistaFilas: FilaEnPista[] = filas.filter((f) => f.segTotal > 0).map((f) => {
+    const u = up(f.nombre);
+    let turnos = 0;
+    for (const pt of PARTES_INFORME) {
+      for (const [a, b] of rec.intervalos[pt]?.[u] ?? []) if (b - a >= TURNO_CUENTA_SEG) turnos += 1;
+    }
+    let df = 0, dc = 0, dfPuerta = 0, dcPuerta = 0;
+    for (const x of tirosAbs) {
+      if (!enPistaEn(rec, x.parte, x.segParte).includes(u)) continue;
+      if (x.nuestro) { df += 1; if (x.puerta) dfPuerta += 1; } else { dc += 1; if (x.puerta) dcPuerta += 1; }
+    }
+    return {
+      nombre: f.nombre, dorsal: f.dorsal, portero: f.portero, seg: f.segTotal, turnos,
+      gf: gfPista.get(u) ?? 0, gc: gcPista.get(u) ?? 0, df, dc, dfPuerta, dcPuerta,
+    };
+  });
+
+  // ── Quién mandó ─────────────────────────────────────────────────────────
+  const tirosQM = tirosAbs.map((x) => ({ seg: xDe(x.parte, x.segParte), nuestro: x.nuestro, puerta: x.puerta }))
+    .sort((a, b) => a.seg - b.seg);
+  const nTramosQM = Math.max(1, Math.ceil(cronograma.total / 300));
+  const tramosQM = Array.from({ length: nTramosQM }, (_, i) => ({ desde: i * 5, nos: 0, nosPuerta: 0, riv: 0, rivPuerta: 0 }));
+  for (const x of tirosQM) {
+    const tr2 = tramosQM[Math.min(nTramosQM - 1, Math.max(0, Math.floor(x.seg / 300)))];
+    if (x.nuestro) { tr2.nos += 1; if (x.puerta) tr2.nosPuerta += 1; } else { tr2.riv += 1; if (x.puerta) tr2.rivPuerta += 1; }
+  }
+  const quienMando: QuienMando = {
+    total: cronograma.total,
+    partes: partesCrono,
+    tiros: tirosQM,
+    goles: goles.map((g) => ({ seg: xDe(g.parte, g.segParte), nuestro: g.nuestro, marcador: g.marcador })),
+    tramos: tramosQM,
+    porParte: partesJugadasReales.map((pt) => {
+      const ts = tirosAbs.filter((x) => x.parte === pt);
+      return {
+        parte: pt,
+        nos: ts.filter((x) => x.nuestro).length, nosPuerta: ts.filter((x) => x.nuestro && x.puerta).length,
+        riv: ts.filter((x) => !x.nuestro).length, rivPuerta: ts.filter((x) => !x.nuestro && x.puerta).length,
+      };
+    }),
+  };
+
+  // ── Quintetos, solo si jugó más de un portero ───────────────────────────
+  const porterosQueJugaron = filas.filter((f) => f.portero && f.segTotal > 0).length;
+  let quintetos: InformeCompleto["quintetos"] = null;
+  if (porterosQueJugaron > 1) {
+    const qm = new Map<string, { jugadores: string[]; segundos: number; gf: number; gc: number }>();
+    for (const sg of rec.segmentos) {
+      const jug = [...sg.enPista].sort();
+      const k = jug.join("|");
+      const q = qm.get(k) ?? { jugadores: jug, segundos: 0, gf: 0, gc: 0 };
+      q.segundos += sg.fin - sg.ini;
+      qm.set(k, q);
+    }
+    for (const g of goles) {
+      const q = qm.get(enPistaEn(rec, g.parte, g.segParte).join("|"));
+      if (q) { if (g.nuestro) q.gf += 1; else q.gc += 1; }
+    }
+    quintetos = [...qm.values()].filter((q) => q.segundos >= 30).sort((a, b) => b.segundos - a.segundos);
+  }
+
   const dtR = rep(dtRivalTotal, dtRivalCubos);
   const dpR = rep(n(dr.puerta), catRival.dp);
   const dt = rep(dtTotal, dtCubos);
@@ -1135,6 +1325,7 @@ export function construirInformeCompleto(
       robos: rep(accionesTotal.robos, accionesCubos.robos),
       cortes: rep(accionesTotal.cortes, accionesCubos.cortes),
       incorporaciones,
+      faltas: repC(cF.nos), faltasRival: repC(cF.riv),
     },
     titulares: titulares.slice(0, 3),
     equipo: {
@@ -1149,6 +1340,10 @@ export function construirInformeCompleto(
       perdidas: rep(perdidasTotal, perdidasCubos),
       robos: rep(accionesTotal.robos, accionesCubos.robos),
       cortes: rep(accionesTotal.cortes, accionesCubos.cortes),
+      faltas: repC(cF.nos), faltasRival: repC(cF.riv),
+      amarillas: repC(cA.nos), amarillasRival: repC(cA.riv),
+      rojas: repC(cR.nos), rojasRival: repC(cR.riv),
+      tm: repC(cT.nos), tmRival: repC(cT.riv),
       balance: accionesTotal.robos + accionesTotal.cortes - perdidasTotal,
       bdg: bdgTotal, bdp: bdpTotal,
       video: videoEquipo,
@@ -1168,5 +1363,7 @@ export function construirInformeCompleto(
     },
     columnasMatriz: COLUMNAS_MATRIZ, matrizFavor, matrizContra,
     mapas, pases, tanda, tiemposMuertos,
+    partesCifras: partesCifras.length > 1 ? partesCifras : [],
+    enPista: enPistaFilas, quienMando, quintetos,
   };
 }

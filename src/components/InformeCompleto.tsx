@@ -10,8 +10,8 @@
  * tiene datos en ese partido no sale: un cero que en realidad es «nadie lo
  * contó» se lee como «no pasó».
  *
- * Solo lo enseñan los clientes con `informeCompleto: true` en `clientes.ts`. El
- * del Inter y el del filial siguen en `app/informe/page.tsx`, sin tocar.
+ * Desde el 30/11/2026 es EL informe de todos los clientes (Inter, filial,
+ * juvenil, demo y clubes de alta): ver `app/informe/page.tsx`.
  *
  * Los estilos van aquí dentro y con prefijo `ic-`, sin clases nuevas de
  * Tailwind, para no tocar el CSS del resto de clientes. Las cuentas están en
@@ -26,7 +26,7 @@ import { MARCA_INFORME } from "@/lib/marca";
 import {
   COLUMNAS_MATRIZ, construirInformeCompleto, minSeg, offsetsDeParte,
   type Cronograma, type FilaPase, type InformeCompleto as Informe,
-  type Matriz, type Reparto,
+  type Matriz, type Reparto, type QuienMando, type FilaCompleta, type CifrasParte,
 } from "@/lib/informeCompleto";
 import type { ParteId } from "@/lib/db";
 import { disparosPorSituacion, type CuadroSituaciones } from "@/lib/situacionesNumericas";
@@ -67,13 +67,15 @@ const CSS = `
 .ic-marcador { text-align: center; font-size: 24pt; font-weight: 700; color: var(--ic); margin: 6pt 0 2pt; }
 .ic-marcador small { display: inline; font-size: 9pt; color: #666; font-weight: 400; }
 .ic-pid { text-align: center; font-size: 8pt; color: #666; margin: 0 0 10pt; }
-.ic-kpi { display: grid; grid-template-columns: repeat(4, 1fr); border: .5pt solid #666;
+.ic-kpi { display: grid; grid-template-columns: repeat(5, 1fr); border: .5pt solid #666;
   background: #fafafa; margin: 0 auto 14pt; }
 .ic-kpi > div { border: .3pt solid #d4d4d4; text-align: center; padding: 3pt 2pt 4pt; }
 .ic-kpi .l { font-size: 8pt; color: #666; }
 .ic-kpi .v { font-size: 14pt; font-weight: 700; color: var(--ic); line-height: 1.2; }
 .ic-kpi .v small { font-size: 8pt; font-weight: 400; }
-.ic-kpi .ancha { grid-column: span 4; }
+.ic-kpi .ancha { grid-column: span 5; }
+.ic td small.p { display: block; color: #888; font-size: 6pt; font-weight: 400; }
+.ic td.gris { color: #aaa; }
 .ic-tit { font-size: 9pt; margin: 0 0 3pt; }
 .ic-eq td:first-child { text-align: left; font-weight: 700; }
 .ic-eq th, .ic-eq td { font-size: 9pt; padding: 3pt; }
@@ -116,6 +118,7 @@ function Titulo(props: { clave: string; centrado?: boolean }) {
 // Formatos (dependen del idioma: la coma decimal, los ordinales)
 // ──────────────────────────────────────────────────────────────────────────
 function decimal(v: number, dec = 1): string {
+  if (Math.abs(v) < 0.5 * 10 ** -dec) v = 0;          // nunca «-0,0»
   const s = Math.abs(v).toFixed(dec);
   const signo = v < 0 ? "-" : "";
   return signo + (idiomaActivo() === "en" ? s : s.replace(".", ","));
@@ -140,6 +143,11 @@ function ordinal(i: number): string {
 
 function nombreParte(parte: ParteId): string {
   return t(`ic_parte_${parte}`);
+}
+
+/** «1ª parte», «2ª parte», «Prórroga…» (para cabeceras de tabla). */
+function nombreParteLarga(parte: ParteId): string {
+  return parte === "1T" ? t("ic_1a_parte") : parte === "2T" ? t("ic_2a_parte") : `${t("ic_prorroga")} ${parte === "PR1" ? 1 : 2}`;
 }
 
 function fechaLarga(iso: string): string {
@@ -168,6 +176,14 @@ function Cifra(props: { r: Reparto }) {
 
 function vacio(v: number): number | string {
   return v || "";
+}
+
+/** Cifra de un jugador con lo de cada parte debajo, en pequeño («(2/3)»).
+ *  Vacía si es cero, como el resto de la tabla. */
+function CifraJ(props: { f: FilaCompleta; k: keyof CifrasParte; v: number }) {
+  const { f, k, v } = props;
+  if (!v) return null;
+  return <>{v}{f.partes && <small className="p">({f.partes.map((x) => x[k]).join("/")})</small>}</>;
 }
 
 function parGP(a?: number, b?: number): string {
@@ -286,6 +302,10 @@ function Kpis(props: { inf: Informe }) {
       ? inc.partes.map((p) => t("ic_inc_parte", { parte: nombreParte(p.parte), con: p.con, sin: p.sin })).join(" · ")
       : t("ic_inc_total", { con: inc.conDisparo, sin: inc.sinDisparo }))
     : "";
+  // Faltas: «7 · 8» con su etiqueta (nosotros · ellos), para que no se lea
+  // como un resultado; la efectividad dice de qué es.
+  const fN = k.faltas, fR = k.faltasRival;
+  const efect = k.dp.total ? Math.round((props.inf.cabecera.gf / k.dp.total) * 100) : null;
   return (
     <div className="ic-kpi">
       {cajas.map(([l, r]) => (
@@ -294,6 +314,20 @@ function Kpis(props: { inf: Informe }) {
           <div className="v"><Cifra r={r} /></div>
         </div>
       ))}
+      <div>
+        <div className="l">{t("ic_kpi_faltas")}</div>
+        <div className="v">
+          {fN.total} · {fR.total}
+          {fN.partes && fR.partes && <small>({fN.partes.map((x, i) => `${x}·${fR.partes![i]}`).join(" / ")})</small>}
+        </div>
+      </div>
+      <div>
+        <div className="l">{t("ic_kpi_efect")}</div>
+        <div className="v">
+          {efect === null ? "—" : `${efect} %`}
+          {efect !== null && <small>{t("ic_kpi_efect_de", { g: props.inf.cabecera.gf, p: k.dp.total })}</small>}
+        </div>
+      </div>
       {inc && (
         <div className="ancha">
           <div className="l">{t("ic_kpi_inc")}</div>
@@ -335,6 +369,10 @@ function Equipo(props: { inf: Informe }) {
           {fila(t("ic_eq_robos"), <Cifra r={e.robos} />, guion)}
           {fila(t("ic_eq_cortes"), <Cifra r={e.cortes} />, guion)}
           {fila(t("ic_eq_balance"), entSigno(e.balance), guion)}
+          {fila(t("ic_eq_faltas"), <Cifra r={e.faltas} />, <Cifra r={e.faltasRival} />)}
+          {fila(t("ic_eq_amarillas"), <Cifra r={e.amarillas} />, <Cifra r={e.amarillasRival} />)}
+          {(e.rojas.total + e.rojasRival.total > 0) && fila(t("ic_eq_rojas"), <Cifra r={e.rojas} />, <Cifra r={e.rojasRival} />)}
+          {fila(t("ic_eq_tm"), <Cifra r={e.tm} />, <Cifra r={e.tmRival} />)}
           {inf.hayDivididos && fila(t("ic_eq_bd"), `${e.bdg}/${e.bdp}`, guion)}
           {inf.hayVideo && (
             <>
@@ -393,7 +431,7 @@ function Minutos(props: { inf: Informe }) {
           </tr>
         </thead>
         <tbody>
-          {inf.jugadores.map((j) => (
+          {inf.jugadores.filter((j) => j.segTotal > 0).map((j) => (
             <tr key={j.nombre}>
               <td>{j.dorsal}</td>
               <td className="ic-izq">{j.nombre}</td>
@@ -439,23 +477,25 @@ function Individuales(props: { inf: Informe }) {
           </tr>
         </thead>
         <tbody>
-          {inf.jugadores.map((j) => (
-            <tr key={j.nombre}>
-              <td>{j.dorsal}</td>
-              <td className="ic-izq">{j.nombre}</td>
-              <td>{vacio(j.pf)}</td><td>{vacio(j.pnf)}</td>
-              <td>{vacio(j.robos)}</td><td>{vacio(j.cortes)}</td>
-              {bd && <><td>{vacio(j.bdg)}</td><td>{vacio(j.bdp)}</td></>}
-              <td>{vacio(j.dp)}</td><td>{vacio(j.dpalo)}</td>
-              <td>{vacio(j.db)}</td><td>{vacio(j.df)}</td>
-              <td>{vacio(j.fc)}</td><td>{vacio(j.fr)}</td>
-              <td>{vacio(j.ta)}</td><td>{vacio(j.tr)}</td>
-              <td>{vacio(j.g)}</td><td>{vacio(j.a)}</td>
-            </tr>
-          ))}
+          {inf.jugadores.filter((j) => j.segTotal > 0).map((j) => {
+            const c = (k: keyof CifrasParte) => <td><CifraJ f={j} k={k} v={j[k as keyof FilaCompleta] as number} /></td>;
+            return (
+              <tr key={j.nombre}>
+                <td>{j.dorsal}</td>
+                <td className="ic-izq">{j.nombre}</td>
+                {c("pf")}{c("pnf")}{c("robos")}{c("cortes")}
+                {bd && <>{c("bdg")}{c("bdp")}</>}
+                {c("dp")}{c("dpalo")}{c("db")}{c("df")}
+                {c("fc")}{c("fr")}{c("ta")}{c("tr")}{c("g")}{c("a")}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
-      <p className="ic-nota">{bd ? t("ic_guia_ind_bd") : t("ic_guia_ind")}</p>
+      <p className="ic-nota">
+        {bd ? t("ic_guia_ind_bd") : t("ic_guia_ind")}
+        {inf.partesCifras.length > 1 ? ` ${t("ic_partes_nota", { partes: inf.partesCifras.join("/") })}` : ""}
+      </p>
     </section>
   );
 }
@@ -560,11 +600,15 @@ function PorteriaTabla(props: { inf: Informe }) {
           </tr>
         </thead>
         <tbody>
-          {filas.map((f) => (
+          {filas.map((f) => {
+            const j = props.inf.jugadores.find((x) => x.nombre === f.nombre);
+            return { f, j };
+          }).filter(({ f, j }) => (j?.segTotal ?? 0) > 0 || f.disparos > 0).map(({ f, j }) => (
             <tr key={f.nombre}>
               <td>{f.dorsal}</td>
               <td className="ic-izq">{f.nombre}</td>
-              <td>{vacio(f.paradas)}</td><td>{vacio(f.golesEncajados)}</td>
+              <td>{j ? <CifraJ f={j} k="paradas" v={f.paradas} /> : vacio(f.paradas)}</td>
+              <td>{j ? <CifraJ f={j} k="golesEncajados" v={f.golesEncajados} /> : vacio(f.golesEncajados)}</td>
               <td>{vacio(f.bloqueos)}</td><td>{vacio(f.postes)}</td>
               <td>{vacio(f.disparos)}</td>
               <td>{f.pct ? `${decimal(f.pct)}%` : ""}</td>
@@ -595,7 +639,7 @@ function Valoracion(props: { inf: Informe }) {
           </tr>
         </thead>
         <tbody>
-          {inf.valoracion.map((v) => (
+          {inf.valoracion.filter((v) => v.jugo).map((v) => (
             <tr key={v.nombre}>
               <td>{v.dorsal}</td>
               <td className="ic-izq">{v.nombre}{v.portero ? ` (${t("ic_p_letra")})` : ""}</td>
@@ -1002,6 +1046,9 @@ function Pases(props: { inf: Informe }) {
   );
 }
 
+/** Por debajo de esto un «turno» es casi siempre un cambio corregido. */
+const TURNO_MINIMO_SEG = 15;
+
 function colorFalta(n: number): string {
   return n <= 4 ? piel("#F57C00") : n === 5 ? piel("#E65100") : piel("#C62828");
 }
@@ -1013,14 +1060,23 @@ const COLOR_PARTE: Record<ParteId, { campo: string; portero: string }> = {
   PR2: { campo: "#CE93D8", portero: "#FFCC80" },
 };
 
-function CronogramaSvg(props: { c: Cronograma; corto: string }) {
+type Banda = { desde: number; hasta: number; exp: boolean };
+
+function CronogramaSvg(props: { c: Cronograma; corto: string; bandasNos?: Banda[]; bandasRival?: Banda[] }) {
   const { c } = props;
+  const bandasNos = props.bandasNos ?? [], bandasRival = props.bandasRival ?? [];
   const W = 1000, X0 = 138, X1 = 948, Y0 = 52, FILA = 27;
   const N = c.jugadores.length;
   const yLinea = Y0 + N * FILA;
   const yNos = yLinea + 22;
   const yRival = yNos + 34;
-  const YFin = yRival + 30;
+  // Disparos (30/11/2026) y, si los hubo, tiempos muertos / portero-jugador.
+  const yDispNos = yRival + 32;
+  const yDispRiv = yDispNos + 20;
+  const hayOtros = c.tiemposMuertos.length + bandasNos.length + bandasRival.length > 0;
+  const yOtrosNos = yDispRiv + 24;
+  const yOtrosRiv = yOtrosNos + 20;
+  const YFin = (hayOtros ? yOtrosRiv : yDispRiv) + 18;
   const H = YFin + 40;
   const total = Math.max(1, c.total);
   const X = (s: number) => X0 + (s / total) * (X1 - X0);
@@ -1037,6 +1093,12 @@ function CronogramaSvg(props: { c: Cronograma; corto: string }) {
   }
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("ic_sec_crono")}>
+      <defs>
+        <pattern id="ic-rayas" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="6" height="6" fill="#fff" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke="#424242" strokeWidth="2.4" />
+        </pattern>
+      </defs>
       {ticks.map((m) => (
         <g key={m}>
           <line x1={X(m * 60)} x2={X(m * 60)} y1={Y0 - 4} y2={YFin} stroke={piel("#CFD8DC")} strokeWidth="1" />
@@ -1087,6 +1149,48 @@ function CronogramaSvg(props: { c: Cronograma; corto: string }) {
           </text>
         </g>
       ))}
+      {/* Disparos: punto relleno a puerta, hueco el resto (se ve en B/N) */}
+      <text x={X0 - 8} y={yDispNos + 4} textAnchor="end" fontSize="11" fill={piel("#212121")}>
+        {t("ic_carril_disp_nos", { corto: props.corto })}
+      </text>
+      <text x={X0 - 8} y={yDispRiv + 4} textAnchor="end" fontSize="11" fill={piel("#212121")}>
+        {t("ic_carril_disp_rival")}
+      </text>
+      <line x1={X0} x2={X1} y1={yDispNos} y2={yDispNos} stroke={piel("#ECEFF1")} strokeWidth="9" />
+      <line x1={X0} x2={X1} y1={yDispRiv} y2={yDispRiv} stroke={piel("#ECEFF1")} strokeWidth="9" />
+      {c.disparos.map((d, i) => {
+        const col = d.nuestro ? piel("#2E7D32") : piel("#C62828");
+        return d.puerta
+          ? <circle key={`d${i}`} cx={X(d.x)} cy={d.nuestro ? yDispNos : yDispRiv} r="4" fill={col} />
+          : <circle key={`d${i}`} cx={X(d.x)} cy={d.nuestro ? yDispNos : yDispRiv} r="3.4" fill="#fff" stroke={col} strokeWidth="1.4" />;
+      })}
+      {hayOtros && (
+        <>
+          <text x={X0 - 8} y={yOtrosNos + 4} textAnchor="end" fontSize="11" fill={piel("#212121")}>
+            {t("ic_carril_otros_nos", { corto: props.corto })}
+          </text>
+          <text x={X0 - 8} y={yOtrosRiv + 4} textAnchor="end" fontSize="11" fill={piel("#212121")}>
+            {t("ic_carril_otros_rival")}
+          </text>
+          {[...bandasNos.map((b) => ({ b, nos: true })), ...bandasRival.map((b) => ({ b, nos: false }))].map(({ b, nos }, i) => {
+            const col = nos ? piel("#2E7D32") : piel("#C62828");
+            const y = (nos ? yOtrosNos : yOtrosRiv) - 6;
+            return (
+              <rect key={`b${i}`} x={X(b.desde)} y={y} width={Math.max(2, X(b.hasta) - X(b.desde))} height="12"
+                    fill={b.exp ? "url(#ic-rayas)" : col} fillOpacity={b.exp ? 1 : 0.4}
+                    stroke={col} strokeWidth="1" />
+            );
+          })}
+          {c.tiemposMuertos.map((m, i) => {
+            const y = m.nuestro ? yOtrosNos : yOtrosRiv;
+            const x = X(m.x);
+            return (
+              <path key={`tm${i}`} d={`M${x} ${y - 7} L${x + 7} ${y} L${x} ${y + 7} L${x - 7} ${y} Z`}
+                    fill={m.nuestro ? piel("#2E7D32") : piel("#C62828")} stroke="#fff" strokeWidth="1" />
+            );
+          })}
+        </>
+      )}
       {c.faltas.map((f, i) => {
         const y = f.nuestro ? yNos : yRival;
         const cBar = f.nuestro ? yJug.get(f.jugador) : undefined;
@@ -1121,15 +1225,23 @@ function CronogramaSvg(props: { c: Cronograma; corto: string }) {
   );
 }
 
-function Cronogramas(props: { inf: Informe }) {
-  const { inf } = props;
+function Cronogramas(props: { inf: Informe; situaciones: CuadroSituaciones | null }) {
+  const { inf, situaciones } = props;
+  const bandas = (pj: string, exp: string): Banda[] => [
+    ...(situaciones?.filas.find((f) => f.clave === pj)?.tramos ?? []).map((x) => ({ ...x, exp: false })),
+    ...(situaciones?.filas.find((f) => f.clave === exp)?.tramos ?? []).map((x) => ({ ...x, exp: true })),
+  ];
+  const bandasNos = bandas("pj_nuestro", "expulsion_nuestra");
+  const bandasRival = bandas("pj_rival", "expulsion_rival");
   const conPR = inf.cronograma.partes.some((p) => p.parte === "PR1");
   const hayMarcas = inf.cronograma.faltas.length + inf.cronograma.tarjetas.length > 0;
   return (
     <>
       <Titulo clave="ic_sec_crono" />
       <p className="ic-txt">{conNegrita(t("ic_crono_txt"))}</p>
-      <CronogramaSvg c={inf.cronograma} corto={inf.cabecera.nombreCorto} />
+      <p className="ic-txt">{conNegrita(t("ic_crono_extra"))}</p>
+      <CronogramaSvg c={inf.cronograma} corto={inf.cabecera.nombreCorto}
+                     bandasNos={bandasNos} bandasRival={bandasRival} />
       <div className="ic-leyenda">
         <span><i style={{ background: piel("#A5D6A7") }} />{t("ic_1a_parte")}</span>
         <span><i style={{ background: piel("#90CAF9") }} />{t("ic_2a_parte")}</span>
@@ -1142,6 +1254,17 @@ function Cronogramas(props: { inf: Informe }) {
             <span><i style={{ background: piel("#FBC02D"), border: "0.5pt solid #424242" }} />{t("ic_ley_amarilla")}</span>
             <span><i style={{ background: piel("#D32F2F"), border: "0.5pt solid #424242" }} />{t("ic_ley_roja")}</span>
           </>
+        )}
+        <span><i className="c" style={{ background: piel("#2E7D32") }} />{t("ic_ley_disp_puerta")}</span>
+        <span><i className="c" style={{ background: "#fff", border: `1pt solid ${piel("#2E7D32")}` }} />{t("ic_ley_disp_otro")}</span>
+        {inf.cronograma.tiemposMuertos.length > 0 && (
+          <span><i style={{ background: piel("#2E7D32"), transform: "rotate(45deg) scale(.75)" }} />{t("ic_ley_tm")}</span>
+        )}
+        {bandasNos.concat(bandasRival).some((b) => !b.exp) && (
+          <span><i style={{ background: piel("#2E7D32"), opacity: 0.45 }} />{t("ic_ley_pj")}</span>
+        )}
+        {bandasNos.concat(bandasRival).some((b) => b.exp) && (
+          <span><i style={{ background: "repeating-linear-gradient(45deg,#424242 0 1.5pt,#fff 1.5pt 3pt)", border: "0.5pt solid #424242" }} />{t("ic_ley_exp")}</span>
         )}
       </div>
     </>
@@ -1161,35 +1284,48 @@ function Rotaciones(props: { inf: Informe }) {
         <span style={{ background: piel("#FFF59D") }}>2-3&apos;</span>{" "}
         <span style={{ background: piel("#EF9A9A") }}>&gt;3&apos;</span>
       </p>
+      <p className="ic-txt">{t("ic_rot_entrada")}</p>
       {inf.rotaciones.map((r) => {
-        const anchoTurno = Math.min(16, 130 / r.maxTurnos);
+        const anchoTurno = Math.min(15, 116 / r.maxTurnos);
         return (
           <section key={r.parte} className="ic-sec" style={{ marginBottom: "8pt" }}>
             <p className="ic-tit"><b>{t(`ic_rot_${r.parte}`)}</b></p>
             <table className={r.maxTurnos > 12 ? "ic-mx" : undefined}
-                   style={{ width: `${9 + 28 + 17 + anchoTurno * r.maxTurnos}mm` }}>
-              <Anchos mm={[9, 28, ...Array(r.maxTurnos).fill(anchoTurno), 17]} />
+                   style={{ width: `${9 + 28 + 13 + 14 + 15 + anchoTurno * r.maxTurnos}mm` }}>
+              <Anchos mm={[9, 28, ...Array(r.maxTurnos).fill(anchoTurno), 13, 14, 15]} />
               <thead>
                 <tr>
                   <th>{t("ic_num")}</th><th>{t("ic_jugador")}</th>
                   {Array.from({ length: r.maxTurnos }, (_, i) => <th key={i}>{ordinal(i + 1)}</th>)}
-                  <th>{t("ic_total")}</th>
+                  <th>{t("ic_rot_veces")}</th><th>{t("ic_rot_medio")}</th><th>{t("ic_total")}</th>
                 </tr>
               </thead>
               <tbody>
-                {r.filas.map((f) => (
-                  <tr key={f.nombre}>
-                    <td>{f.dorsal}</td>
-                    <td className="ic-izq">{f.nombre}</td>
-                    {Array.from({ length: r.maxTurnos }, (_, i) => (
-                      <td key={i} style={colorRotacion(f.turnos[i] ?? 0, f.portero)
-                        ? { background: colorRotacion(f.turnos[i] ?? 0, f.portero) } : undefined}>
-                        {f.turnos[i] ? minSeg(f.turnos[i]) : ""}
-                      </td>
-                    ))}
-                    <td className="ic-neg">{f.total ? minSeg(f.total) : ""}</td>
-                  </tr>
-                ))}
+                {r.filas.filter((f) => f.total > 0).map((f) => {
+                  const buenos = f.turnos.filter((d) => d >= TURNO_MINIMO_SEG);
+                  const medio = buenos.length ? buenos.reduce((a, b) => a + b, 0) / buenos.length : 0;
+                  return (
+                    <tr key={f.nombre}>
+                      <td>{f.dorsal}</td>
+                      <td className="ic-izq">{f.nombre}</td>
+                      {Array.from({ length: r.maxTurnos }, (_, i) => {
+                        const d = f.turnos[i] ?? 0;
+                        const corto = d > 0 && d < TURNO_MINIMO_SEG;
+                        const fondo = corto ? undefined : colorRotacion(d, f.portero);
+                        return (
+                          <td key={i} className={corto ? "gris" : undefined}
+                              style={fondo ? { background: fondo } : undefined}>
+                            {d ? minSeg(d) : ""}
+                            {d > 0 && <small className="p">{minSeg(f.entradas[i] ?? 0) === "—" ? "0:00" : minSeg(f.entradas[i] ?? 0)}</small>}
+                          </td>
+                        );
+                      })}
+                      <td>{buenos.length || ""}</td>
+                      <td>{medio ? minSeg(medio) : ""}</td>
+                      <td className="ic-neg">{f.total ? minSeg(f.total) : ""}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </section>
@@ -1315,6 +1451,245 @@ function TiemposMuertos(props: { inf: Informe }) {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
+// ──────────────────────────────────────────────────────────────────────────
+// Quintetos (solo con cambio de portero), el equipo con cada jugador en pista
+// y quién mandó (30/11/2026)
+// ──────────────────────────────────────────────────────────────────────────
+function Quintetos(props: { inf: Informe }) {
+  const q = props.inf.quintetos;
+  if (!q || !q.length) return null;
+  return (
+    <section className="ic-sec">
+      <Titulo clave="ic_sec_quintetos" />
+      <p className="ic-txt">{t("ic_quint_txt")}</p>
+      <table>
+        <Anchos mm={[120, 18, 22, 18]} />
+        <thead>
+          <tr><th>{t("ic_quint_col")}</th><th>{t("ic_min")}</th><th>{t("ic_cua_goles")}</th><th>±</th></tr>
+        </thead>
+        <tbody>
+          {q.map((f) => (
+            <tr key={f.jugadores.join("|")}>
+              <td className="ic-izq">{f.jugadores.join(" · ")}</td>
+              <td>{minSeg(f.segundos)}</td>
+              <td>{f.gf}/{f.gc}</td>
+              <td style={{ color: f.gf > f.gc ? piel("#2E7D32") : f.gf < f.gc ? piel("#B71C1C") : undefined }}>
+                {entSigno(f.gf - f.gc)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/** Verde o rojo según el signo y la intensidad (para fondos de celda). */
+function fondoSigno(v: number, fuerte: number): string | undefined {
+  if (Math.abs(v) < 0.05) return undefined;          // cero (o casi, por los decimales)
+  const f = Math.min(1, Math.abs(v) / fuerte);
+  return v > 0
+    ? piel(f > 0.66 ? "#A5D6A7" : f > 0.33 ? "#C8E6C9" : "#E8F5E9")
+    : piel(f > 0.66 ? "#EF9A9A" : f > 0.33 ? "#FFCDD2" : "#FFEBEE");
+}
+
+function EnPista(props: { inf: Informe }) {
+  const { inf } = props;
+  if (!inf.enPista.length) return null;
+  const MIN_RITMO = 120;
+  const filas = inf.enPista.map((f) => {
+    const dif = f.df - f.dc;
+    return { ...f, dif, d40: f.seg >= MIN_RITMO ? (dif / f.seg) * 2400 : null };
+  });
+  // El color de «por 40'» va contra el del EQUIPO en el partido: en un partido
+  // dominado todos salen en positivo y lo que importa es quién mejora o
+  // empeora al equipo (como el «vs media» del informe del club).
+  const q = inf.quienMando;
+  const nosT = q.tiros.filter((x) => x.nuestro).length;
+  const eq40 = q.total > 0 ? ((nosT - (q.tiros.length - nosT)) / q.total) * 2400 : 0;
+  const maxD40 = Math.max(1, ...filas.map((f) => Math.abs((f.d40 ?? eq40) - eq40)));
+  return (
+    <section className="ic-sec">
+      <Titulo clave="ic_sec_enpista" />
+      <p className="ic-txt">{conNegrita(t("ic_enp_txt"))}</p>
+      <table>
+        <Anchos mm={[9, 30, 14, 13, 17, 12, 20, 20, 16, 18]} />
+        <thead>
+          <tr>
+            <th>{t("ic_num")}</th><th>{t("ic_jugador")}</th><th>{t("ic_min")}</th>
+            <th>{t("ic_enp_turnos")}</th><th>{t("ic_enp_gfgc")}</th><th>±</th>
+            <th>{t("ic_enp_df")}</th><th>{t("ic_enp_dc")}</th>
+            <th>{t("ic_enp_dif")}</th><th>{t("ic_enp_dif40")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map((f) => (
+            <tr key={f.nombre}>
+              <td>{f.dorsal}</td>
+              <td className="ic-izq">{f.nombre}{f.portero ? ` (${t("ic_p_letra")})` : ""}</td>
+              <td>{minSeg(f.seg)}</td>
+              <td>{f.turnos || ""}</td>
+              <td>{f.gf}/{f.gc}</td>
+              <td className="ic-neg" style={{ background: fondoSigno(f.gf - f.gc, 3) }}>{entSigno(f.gf - f.gc)}</td>
+              <td>{f.df} <span style={{ color: "#777" }}>({f.dfPuerta})</span></td>
+              <td>{f.dc} <span style={{ color: "#777" }}>({f.dcPuerta})</span></td>
+              <td className="ic-neg" style={{ background: fondoSigno(f.dif, 8) }}>{entSigno(f.dif)}</td>
+              <td style={{ background: f.d40 === null ? undefined : fondoSigno(f.d40 - eq40, maxD40) }}>
+                {f.d40 === null ? "—" : conSigno(f.d40)}
+                {f.d40 !== null && <small className="p">{t("ic_enp_vs", { v: conSigno(f.d40 - eq40) })}</small>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="ic-nota">
+        {t("ic_enp_equipo", { v: conSigno(eq40) })}
+        {filas.some((f) => f.d40 === null) ? ` ${t("ic_enp_poco")}` : ""}
+      </p>
+    </section>
+  );
+}
+
+function QuienMandoSvg(props: { q: QuienMando; corto: string }) {
+  const { q } = props;
+  const W = 1000, X0 = 40, X1 = 980;
+  const total = Math.max(60, q.total);
+  const X = (s: number) => X0 + (s / total) * (X1 - X0);
+  const verde = piel("#2E7D32"), rojo = piel("#C62828");
+  // 1 · Diferencia acumulada, minuto a minuto
+  const minutos = Math.ceil(total / 60);
+  const difs: number[] = [];
+  let i = 0, dif = 0;
+  for (let m = 1; m <= minutos; m += 1) {
+    while (i < q.tiros.length && q.tiros[i].seg < m * 60) { dif += q.tiros[i].nuestro ? 1 : -1; i += 1; }
+    difs.push(dif);
+  }
+  const maxAbs = Math.max(3, ...difs.map(Math.abs));
+  const H1 = 190, Y0 = 34, Y1 = H1 - 22, YB = (Y0 + Y1) / 2;
+  const Y = (d: number) => YB - (d / maxAbs) * ((Y1 - Y0) / 2);
+  const ticks: number[] = [];
+  for (let m = 0; m * 60 <= total; m += 5) ticks.push(m);
+  // 2 · Disparos cada 5'
+  const nT = q.tramos.length;
+  const maxT = Math.max(1, ...q.tramos.map((x) => Math.max(x.nos, x.riv)));
+  const H2 = 222, YB2 = 102, ALTO = 72;
+  const anchoT = (X1 - X0) / nT;
+  return (
+    <>
+      <p className="ic-tit" style={{ textAlign: "center" }}><b>{t("ic_quien_acum")}</b></p>
+      <svg viewBox={`0 0 ${W} ${H1}`} role="img" aria-label={t("ic_quien_acum")}>
+        {ticks.map((m) => (
+          <g key={m}>
+            <line x1={X(m * 60)} x2={X(m * 60)} y1={Y0} y2={Y1} stroke={piel("#ECEFF1")} strokeWidth="1" />
+            <text x={X(m * 60)} y={H1 - 6} textAnchor="middle" fontSize="12" fill="#555">{m}</text>
+          </g>
+        ))}
+        {difs.map((d, k) => d !== 0 && (
+          <rect key={k} x={X(k * 60)} width={X((k + 1) * 60) - X(k * 60) + 0.5}
+                y={d > 0 ? Y(d) : YB} height={Math.abs(Y(d) - YB)}
+                fill={d > 0 ? verde : rojo} opacity=".8" />
+        ))}
+        <line x1={X0} x2={X1} y1={YB} y2={YB} stroke="#333" strokeWidth="1" />
+        {q.partes.slice(1).map((p) => (
+          <line key={p.parte} x1={X(p.inicio)} x2={X(p.inicio)} y1={Y0 - 6} y2={Y1}
+                stroke={piel("#37474F")} strokeWidth="2" />
+        ))}
+        {q.goles.map((g, k) => (
+          <g key={k}>
+            <line x1={X(g.seg)} x2={X(g.seg)} y1={Y0 - 6} y2={Y1} stroke="#333" strokeWidth="1.2" strokeDasharray="4 3" />
+            <rect x={X(g.seg) - 18} y={2} width="36" height="17" rx="3" fill={g.nuestro ? verde : rojo} />
+            <text x={X(g.seg)} y={14.5} textAnchor="middle" fontSize="12" fontWeight="700" fill="#fff">{g.marcador}</text>
+          </g>
+        ))}
+        <text x={X0 + 4} y={Y0 + 8} fontSize="11" fontWeight="700" fill={verde}>{props.corto} +{maxAbs}</text>
+        <text x={X0 + 4} y={Y1 - 2} fontSize="11" fontWeight="700" fill={rojo}>{t("ic_rival")} +{maxAbs}</text>
+      </svg>
+      <p className="ic-tit" style={{ textAlign: "center", marginTop: "6pt" }}><b>{t("ic_quien_5")}</b></p>
+      <svg viewBox={`0 0 ${W} ${H2}`} role="img" aria-label={t("ic_quien_5")}>
+        <line x1={X0} x2={X1} y1={YB2} y2={YB2} stroke="#333" strokeWidth="1" />
+        {q.partes.slice(1).map((p) => (
+          <line key={p.parte} x1={X(p.inicio)} x2={X(p.inicio)} y1={10} y2={H2 - 20}
+                stroke={piel("#37474F")} strokeWidth="1.5" strokeDasharray="5 4" />
+        ))}
+        {q.tramos.map((x, k) => {
+          const x0 = X0 + k * anchoT + anchoT * 0.12, w = anchoT * 0.76;
+          const h = (v: number) => (v / maxT) * ALTO;
+          return (
+            <g key={k}>
+              <rect x={x0} y={YB2 - h(x.nos)} width={w} height={h(x.nos)} fill={verde} opacity=".35" />
+              <rect x={x0} y={YB2 - h(x.nosPuerta)} width={w} height={h(x.nosPuerta)} fill={verde} />
+              <rect x={x0} y={YB2} width={w} height={h(x.riv)} fill={rojo} opacity=".35" />
+              <rect x={x0} y={YB2} width={w} height={h(x.rivPuerta)} fill={rojo} />
+              {x.nos > 0 && <text x={x0 + w / 2} y={YB2 - h(x.nos) - 4} textAnchor="middle" fontSize="11" fill="#333">{x.nos} ({x.nosPuerta})</text>}
+              {x.riv > 0 && <text x={x0 + w / 2} y={YB2 + h(x.riv) + 13} textAnchor="middle" fontSize="11" fill="#333">{x.riv} ({x.rivPuerta})</text>}
+              <text x={x0 + w / 2} y={H2 - 4} textAnchor="middle" fontSize="11" fill="#555">{x.desde}-{x.desde + 5}&apos;</text>
+            </g>
+          );
+        })}
+        <text x={X0} y={12} fontSize="11" fontWeight="700" fill={verde}>{props.corto}</text>
+        <text x={X0} y={H2 - 26} fontSize="11" fontWeight="700" fill={rojo}>{t("ic_rival")}</text>
+      </svg>
+    </>
+  );
+}
+
+function QuienMandoSec(props: { inf: Informe }) {
+  const { inf } = props;
+  const q = inf.quienMando;
+  if (!q.tiros.length) return null;
+  const corto = inf.cabecera.nombreCorto;
+  const dif = q.tramos.map((x) => x.nos - x.riv);
+  const kMax = dif.indexOf(Math.max(...dif));
+  const kMin = dif.indexOf(Math.min(...dif));
+  const tramoTxt = (k: number) => `${q.tramos[k].desde}-${q.tramos[k].desde + 5}'`;
+  const nos = q.tiros.filter((x) => x.nuestro).length;
+  const riv = q.tiros.length - nos;
+  const sum = (k: "nos" | "nosPuerta" | "riv" | "rivPuerta") => q.porParte.reduce((a, x) => a + x[k], 0);
+  const filas: [string, (x: QuienMando["porParte"][number]) => number, number, boolean][] = [
+    [t("ic_quien_disp", { corto }), (x) => x.nos, sum("nos"), false],
+    [t("ic_quien_puerta"), (x) => x.nosPuerta, sum("nosPuerta"), false],
+    [t("ic_quien_disp_r"), (x) => x.riv, sum("riv"), false],
+    [t("ic_quien_puerta"), (x) => x.rivPuerta, sum("rivPuerta"), false],
+    [t("ic_quien_dif"), (x) => x.nos - x.riv, sum("nos") - sum("riv"), true],
+  ];
+  return (
+    <section>
+      <Titulo clave="ic_sec_quien" />
+      <p className="ic-txt">{conNegrita(t("ic_quien_txt"))}</p>
+      <QuienMandoSvg q={q} corto={corto} />
+      <p className="ic-tit">• {conNegrita(t("ic_quien_mejor", {
+        a: tramoTxt(kMax), d: entSigno(dif[kMax]), b: tramoTxt(kMin), e: entSigno(dif[kMin]),
+      }))}</p>
+      <p className="ic-tit">• {conNegrita(t("ic_quien_total", { a: nos, b: riv, d: entSigno(nos - riv) }))}</p>
+      {q.porParte.length > 1 && (
+        <div className="ic-sec">
+          <p className="ic-tit" style={{ marginTop: "6pt" }}><b>{t("ic_quien_partes")}</b></p>
+          <table style={{ width: `${60 + 24 * (q.porParte.length + 1)}mm` }}>
+            <Anchos mm={[60, ...Array(q.porParte.length + 1).fill(24)]} />
+            <thead>
+              <tr><th />{q.porParte.map((x) => <th key={x.parte}>{nombreParteLarga(x.parte)}</th>)}<th>{t("ic_total")}</th></tr>
+            </thead>
+            <tbody>
+              {filas.map(([etq, f, tot, signo], k) => (
+                <tr key={k}>
+                  <td className={signo ? "ic-izq ic-neg" : "ic-izq"}>{etq}</td>
+                  {q.porParte.map((x) => {
+                    const v = f(x);
+                    return <td key={x.parte} className={signo ? "ic-neg" : undefined}
+                               style={signo ? { background: fondoSigno(v, 8) } : undefined}>{signo ? entSigno(v) : v}</td>;
+                  })}
+                  <td className={signo ? "ic-neg" : undefined}
+                      style={signo ? { background: fondoSigno(tot, 12) } : undefined}>{signo ? entSigno(tot) : tot}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function InformeCompleto(props: { nuevo?: boolean }) {
   const nuevo = Boolean(props.nuevo);
   NUEVO = nuevo;
@@ -1425,6 +1800,8 @@ export default function InformeCompleto(props: { nuevo?: boolean }) {
         <PorteriaTabla inf={inf} />
         <div style={{ height: "14pt" }} />
         <Valoracion inf={inf} />
+        <div style={{ height: "14pt" }} />
+        <EnPista inf={inf} />
       </div>
 
       {inf.goles.length > 0 && (nuevo ? (
@@ -1468,11 +1845,19 @@ export default function InformeCompleto(props: { nuevo?: boolean }) {
 
       {inf.pases && <div className="ic-pag"><Pases inf={inf} /></div>}
 
-      <div className="ic-pag"><Cronogramas inf={inf} /></div>
+      <div className="ic-pag"><Cronogramas inf={inf} situaciones={situaciones} /></div>
 
       {inf.rotaciones.length > 0 && <div className="ic-pag"><Rotaciones inf={inf} /></div>}
 
-      {inf.cuartetos.filas.length > 0 && <div className="ic-pag"><Cuartetos inf={inf} /></div>}
+      {(inf.cuartetos.filas.length > 0 || inf.quintetos || inf.quienMando.tiros.length > 0) && (
+        <div className="ic-pag">
+          <Cuartetos inf={inf} />
+          {inf.quintetos && <div style={{ height: "12pt" }} />}
+          <Quintetos inf={inf} />
+          <div style={{ height: "12pt" }} />
+          <QuienMandoSec inf={inf} />
+        </div>
+      )}
 
       <div className={inf.tanda ? "ic-pag" : undefined}>
         {/* La última hoja, que solo llevaba los tiempos muertos y el pie: aquí

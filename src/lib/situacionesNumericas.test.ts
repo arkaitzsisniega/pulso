@@ -255,13 +255,12 @@ console.log("── Textos y pantalla ──");
   ok(/tipo: "portero_jugador", equipo: "RIVAL"/.test(partido),
      "el botón guarda un evento `portero_jugador` del RIVAL");
   const informe = readFileSync(new URL("../app/informe/page.tsx", import.meta.url), "utf8");
-  ok(/disparosPorSituacion/.test(informe), "el informe del Inter pinta la tabla");
+  // Desde el 30/11/2026 hay UN informe para todos: la página solo lo llama.
+  ok(/<InformeCompleto\b/.test(informe), "la página del informe usa el informe único (el completo)");
   const completo = readFileSync(new URL("../components/InformeCompleto.tsx", import.meta.url), "utf8");
   ok(/disparosPorSituacion/.test(completo), "y el informe completo (PULSO) también");
   const tabla = readFileSync(new URL("../components/SituacionesInforme.tsx", import.meta.url), "utf8");
   ok(/textoCuando\(/.test(tabla), "la tabla del informe pinta el «Cuándo»");
-  ok(/disparosPorSituacion\(partido, porterosDelRoster\(partido\), dorsalesDelRoster\(\)\)/.test(informe),
-     "el informe del Inter pasa los dorsales (para «A (#7)»)");
   ok(/disparosPorSituacion\(partido, porteros, dorsales\)/.test(completo),
      "y el completo también");
   for (const k of ["sit_nota_cuando"]) ok(new RegExp(`\\b${k}: \\{`).test(i18n), `i18n tiene «${k}»`);
