@@ -871,3 +871,94 @@ export function construirInforme(p: Partido, ctx: ContextoInforme, soloParte?: P
     inicios,
   };
 }
+
+// ──────────────────────────────────────────────────────────────────────────
+// Rotaciones individuales: lo que dura cada turno (30/11/2026)
+// ──────────────────────────────────────────────────────────────────────────
+/** Un turno en pista: en qué parte, en qué minuto de la parte entró y cuánto
+ *  duró. Lo que más le interesa a Arkaitz es lo que dura cada turno. */
+export interface Turno { parte: ParteId; entra: number; dura: number }
+
+/** Las ventanas (segundo absoluto) de cada parte jugada del informe. */
+export function ventanasDeInforme(inf: Pick<Informe, "inicios" | "cabecera">):
+  { parte: ParteId; desde: number; hasta: number }[] {
+  const ps = inf.cabecera.partesJugadas;
+  return ps.map((parte, i) => ({
+    parte,
+    desde: inf.inicios[parte] ?? 0,
+    hasta: i + 1 < ps.length ? (inf.inicios[ps[i + 1]] ?? 0) : inf.cabecera.duracionTotal,
+  })).filter((v) => v.hasta > v.desde);
+}
+
+/** Los periodos en pista de un jugador partidos en turnos. Un periodo que
+ *  cruza el descanso son DOS turnos (el reloj se para y el jugador descansa).
+ *  Los trocitos de menos de 1 s (redondeos al cambiar) no son turnos. */
+export function turnosDeRotacion(
+  tramos: { desde: number; hasta: number }[],
+  inf: Pick<Informe, "inicios" | "cabecera">,
+): Turno[] {
+  const out: Turno[] = [];
+  for (const v of ventanasDeInforme(inf)) {
+    for (const tr of tramos) {
+      const a = Math.max(tr.desde, v.desde), b = Math.min(tr.hasta, v.hasta);
+      if (b - a >= 1) out.push({ parte: v.parte, entra: a - v.desde, dura: b - a });
+    }
+  }
+  return out;
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// Cronograma: lo que pasó en la línea de tiempo (30/11/2026)
+// ──────────────────────────────────────────────────────────────────────────
+export type CarrilLinea = "gol" | "disparo" | "falta" | "tarjeta" | "tm";
+export interface MarcaLinea {
+  /** Segundo absoluto del partido. */
+  t: number;
+  carril: CarrilLinea;
+  nuestro: boolean;
+  /** gol · puerta / otro (disparo) · falta / acumulada (6ª y siguientes de la
+   *  parte: doble penalti) · amarilla / roja · tm. */
+  tipo: "gol" | "puerta" | "otro" | "falta" | "acumulada" | "amarilla" | "roja" | "tm";
+}
+
+/**
+ * Todas las marcas de la línea de tiempo del cronograma. Mismas cuentas que
+ * el resto del informe: un gol con su disparo o su penalti enlazado sale UNA
+ * vez (como gol); un penalti, 10 m o FSB que no acabó en gol es un disparo
+ * (a puerta si lo paró el portero). Las tarjetas al cuerpo técnico cuentan.
+ */
+export function marcasLineaTiempo(p: Partido): MarcaLinea[] {
+  const inicios = iniciosDeParte(p);
+  const evs = (p.eventos ?? []) as Evento[];
+  const out: MarcaLinea[] = [];
+  const faltasParte = new Map<string, number>();
+  const ordenados = [...evs].sort((a, b) => absoluto(a, inicios) - absoluto(b, inicios));
+  for (const ev of ordenados) {
+    const e = ev as unknown as Record<string, unknown>;
+    const t = absoluto(ev, inicios);
+    const nuestro = String(e.equipo) === "INTER";
+    if (ev.tipo === "gol") {
+      out.push({ t, carril: "gol", nuestro, tipo: "gol" });
+    } else if (ev.tipo === "disparo") {
+      if (e.golId) continue;                       // es el gol: ya está
+      out.push({ t, carril: "disparo", nuestro, tipo: e.resultado === "PUERTA" ? "puerta" : "otro" });
+    } else if (esLanzamiento(ev)) {
+      const r = String(e.resultado ?? "");
+      if (r === "GOL") {
+        if (!e.golId) out.push({ t, carril: "gol", nuestro, tipo: "gol" });
+      } else {
+        out.push({ t, carril: "disparo", nuestro, tipo: r === "PARADA" ? "puerta" : "otro" });
+      }
+    } else if (ev.tipo === "falta") {
+      const k = `${ev.parte}|${nuestro}`;
+      const num = (faltasParte.get(k) ?? 0) + 1;
+      faltasParte.set(k, num);
+      out.push({ t, carril: "falta", nuestro, tipo: num >= 6 ? "acumulada" : "falta" });
+    } else if (ev.tipo === "amarilla" || ev.tipo === "roja") {
+      out.push({ t, carril: "tarjeta", nuestro, tipo: ev.tipo });
+    } else if (ev.tipo === "tiempo_muerto") {
+      out.push({ t, carril: "tm", nuestro, tipo: "tm" });
+    }
+  }
+  return out;
+}

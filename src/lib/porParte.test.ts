@@ -255,6 +255,36 @@ ok(f1.tanda === null && f1.cabecera.duracionTotal === 1200, "parte: sin tanda y 
 ok(f2.porteros.find((x) => x.nombre === "MORA")?.golesEncajados === 1, "el gol de la 2T lo encaja MORA también en el informe");
 comprobarInforme(guardadoConReloj, "inventado", rosterInv);
 
+// ── Rotaciones (duración de cada turno) y marcas del cronograma ──────────
+const { turnosDeRotacion, marcasLineaTiempo } = await import("./informe.ts");
+const infT = construirInforme(guardadoConReloj, ctxInv)!;
+const tA = turnosDeRotacion([{ desde: 0, hasta: 1500 }, { desde: 1800, hasta: 2400 }], infT);
+ok(tA.length === 3 && tA[0].dura === 1200 && tA[1].parte === "2T" && tA[1].entra === 0 && tA[1].dura === 300
+  && tA[2].entra === 600 && tA[2].dura === 600,
+  "turnos: un periodo que cruza el descanso son dos; duración y minuto de entrada de la parte");
+ok(turnosDeRotacion([{ desde: 100, hasta: 100.4 }], infT).length === 0, "turnos: los trocitos de menos de 1 s no cuentan");
+function comprobarMarcas(p: Partido, etiqueta: string, roster: { nombre: string; dorsal: string; posicion: string }[]) {
+  const i = construirInforme(p, { nombreCorto: "NOS", roster })!;
+  const m = marcasLineaTiempo(p);
+  const cuenta = (carril: string, nuestro: boolean) => m.filter((x) => x.carril === carril && x.nuestro === nuestro).length;
+  const golesInf = { nos: i.goles.filter((g) => g.nuestro).length, riv: i.goles.filter((g) => !g.nuestro).length };
+  const okTodo = cuenta("gol", true) === golesInf.nos && cuenta("gol", false) === golesInf.riv
+    && cuenta("gol", true) + cuenta("disparo", true) === i.nosotros.disparos
+    && cuenta("gol", false) + cuenta("disparo", false) === i.rival.disparos
+    && cuenta("falta", true) === i.nosotros.faltas && cuenta("falta", false) === i.rival.faltas
+    && cuenta("tarjeta", true) === i.nosotros.amarillas + i.nosotros.rojas
+    && cuenta("tarjeta", false) === i.rival.amarillas + i.rival.rojas
+    && cuenta("tm", true) === i.nosotros.tiemposMuerto && cuenta("tm", false) === i.rival.tiemposMuerto;
+  ok(okTodo, `cronograma ${etiqueta}: goles, disparos, faltas, tarjetas y tiempos muertos = los del informe`
+    + ` (${m.length} marcas)`);
+  // Partir en turnos no pierde tiempo: suman lo mismo que sus periodos en pista.
+  const turnosOk = i.rotaciones.every((r) =>
+    Math.abs(turnosDeRotacion(r.tramos, i).reduce((s2, x) => s2 + x.dura, 0)
+      - r.tramos.reduce((s2, x) => s2 + (x.hasta - x.desde), 0)) <= r.tramos.length + 1);
+  ok(turnosOk, `rotaciones ${etiqueta}: los turnos de cada jugador suman lo mismo que sus periodos en pista`);
+}
+comprobarMarcas(guardadoConReloj, "inventado", rosterInv);
+
 // ── Partido real (opcional) ──────────────────────────────────────────────
 const ruta = process.env.CRONO_PARTIDO_REAL;
 if (ruta) {
@@ -280,6 +310,7 @@ if (ruta) {
   // El informe, con la plantilla deducida de los porteros de arriba.
   const rosterReal = (real.config!.convocados ?? []).map((nombre) => ({ nombre, dorsal: "", posicion: esP(nombre) ? "PORTERO" : "CAMPO" }));
   comprobarInforme(real, "real", rosterReal);
+  comprobarMarcas(real, "real", rosterReal);
   const rivT = real.disparosRival.puerta + real.disparosRival.palo + real.disparosRival.fuera + real.disparosRival.bloqueado;
   console.log(`     disparos (nos-rival) → ${porParte.join(" · ")} · Total: ${dispNos}-${rivT}`);
 }

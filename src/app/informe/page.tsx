@@ -32,8 +32,10 @@ import InformeCompleto from "@/components/InformeCompleto";
 import { CampoMapa } from "@/components/CampoMapa";
 import { t, useIdioma } from "@/lib/i18n";
 import {
-  construirInforme, mmss, type FilaJugador, type Informe,
+  construirInforme, marcasLineaTiempo, mmss, turnosDeRotacion,
+  type FilaJugador, type Informe, type MarcaLinea,
 } from "@/lib/informe";
+import type { CuadroSituaciones } from "@/lib/situacionesNumericas";
 import { MARCA_INFORME } from "@/lib/marca";
 import { disparosPorSituacion } from "@/lib/situacionesNumericas";
 import { TablaSituaciones } from "@/components/SituacionesInforme";
@@ -219,35 +221,183 @@ function ZonasCampo(props: { zonas: Record<string, number>; titulo: string }) {
   );
 }
 
-/** Cronograma: una barra por jugador con los tramos en pista. */
-function Cronograma(props: { inf: Informe }) {
-  const { inf } = props;
+// ──────────────────────────────────────────────────────────────────────────
+// Cronograma (30/11/2026): arriba, lo que pasó (goles, disparos, faltas,
+// tarjetas, tiempos muertos, portero-jugador y expulsiones), un carril por
+// tipo y dentro de cada carril una fila por equipo (arriba nosotros, abajo el
+// rival). Debajo, como siempre, una barra por jugador con sus tramos. Todo en
+// formas dibujadas (Helvetica no pinta emoji en el PDF) que se distinguen
+// también en blanco y negro: relleno / hueco, círculo / triángulo / tarjeta.
+// En un partido con 70 disparos cada uno es un punto pequeño en su fila y no
+// tapa a los goles, que van en su carril.
+// ──────────────────────────────────────────────────────────────────────────
+/** Por debajo de esto, un turno es casi siempre un cambio corregido. */
+const TURNO_MINIMO_SEG = 15;
+
+/** Una forma dibujada para el cronograma y su leyenda. */
+function Forma(props: { tipo: MarcaLinea["tipo"] | "pj" | "exp"; color: string; t?: number }) {
+  const { tipo, color } = props;
+  const z = tipo === "gol" ? 9 : tipo === "puerta" || tipo === "otro" ? 5 : 7;
+  const g = (() => {
+    switch (tipo) {
+      case "gol": return <circle cx="4.5" cy="4.5" r="3.6" fill={color} stroke="#18181b" strokeWidth="0.9" />;
+      case "puerta": return <circle cx="2.5" cy="2.5" r="2" fill={color} />;
+      case "otro": return <circle cx="2.5" cy="2.5" r="1.7" fill="#fff" stroke={color} strokeWidth="0.9" />;
+      case "falta": return <path d="M3.5 0.8 L6.4 6.2 L0.6 6.2 Z" fill="#fff" stroke={color} strokeWidth="1" />;
+      case "acumulada": return <path d="M3.5 0.8 L6.4 6.2 L0.6 6.2 Z" fill={color} stroke="#18181b" strokeWidth="0.7" />;
+      case "amarilla": return <rect x="1.5" y="0.5" width="4" height="6" rx="0.6" fill="#facc15" stroke="#18181b" strokeWidth="0.8" />;
+      case "roja": return <rect x="1.5" y="0.5" width="4" height="6" rx="0.6" fill="#18181b" />;
+      case "tm": return <path d="M3.5 0.5 L6.5 3.5 L3.5 6.5 L0.5 3.5 Z" fill={color} />;
+      case "pj": return <rect x="0" y="1.5" width="7" height="4" fill={color} opacity="0.45" />;
+      case "exp": return <rect x="0" y="1.5" width="7" height="4" fill="url(#rayas-exp)" stroke={color} strokeWidth="0.6" />;
+    }
+  })();
+  return <svg width={z} height={z} viewBox={`0 0 ${z} ${z}`} className="inline-block align-middle" aria-hidden>{g}</svg>;
+}
+
+function Cronograma(props: { inf: Informe; marcas: MarcaLinea[]; situaciones: CuadroSituaciones | null }) {
+  const { inf, marcas, situaciones } = props;
   const total = Math.max(1, inf.cabecera.duracionTotal);
   const todos = [...inf.porteros, ...inf.jugadores].filter((j) => j.jugo);
-  return (
-    <div className="space-y-[2px]">
-      {todos.map((j) => (
-        <div key={j.nombre} className="flex items-center gap-1.5">
-          <span className="w-6 text-right font-mono text-[9px] font-bold"
-                style={{ color: MARCA_INFORME.color }}>{j.dorsal}</span>
-          <span className="w-20 truncate text-[9px]">{j.nombre}</span>
-          <div className="relative h-2.5 flex-1 bg-zinc-100">
-            {inf.tramos
-              .filter((tr) => tr.enPista.includes(j.nombre))
-              .map((tr, i) => (
-                <div key={i} className="absolute top-0 h-2.5"
-                     style={{
-                       left: `${(tr.desde / total) * 100}%`,
-                       width: `${Math.max(0.4, ((tr.hasta - tr.desde) / total) * 100)}%`,
-                       backgroundColor: MARCA_INFORME.color,
-                     }} />
-              ))}
-          </div>
-          <span className="w-9 text-right font-mono text-[9px] tabular-nums">
-            {mmss(j.segundos)}
-          </span>
-        </div>
+  const pct = (t: number) => `${Math.min(100, Math.max(0, (t / total) * 100))}%`;
+  const cNos = MARCA_INFORME.color, cRiv = MARCA_INFORME.colorRival;
+  const cortes = inf.cabecera.partesJugadas.slice(1).map((p) => inf.inicios[p] ?? 0).filter((x) => x > 0);
+  const goles = marcas.filter((m) => m.carril === "gol");
+  // Guías: descanso(s) y goles, de arriba a abajo del cronograma.
+  const Guias = () => (
+    <>
+      {cortes.map((x) => (
+        <div key={`c${x}`} className="absolute inset-y-0 w-px bg-zinc-400" style={{ left: pct(x) }} />
       ))}
+      {goles.map((g, i) => (
+        <div key={`g${i}`} className="absolute inset-y-0 w-px"
+             style={{ left: pct(g.t), backgroundColor: g.nuestro ? cNos : cRiv, opacity: 0.35 }} />
+      ))}
+    </>
+  );
+  const Izq = (p: { children?: React.ReactNode; fuerte?: boolean }) => (
+    <span className={`w-[6.5rem] shrink-0 truncate text-right text-[8px] uppercase tracking-wide ${p.fuerte ? "font-bold text-zinc-700" : "text-zinc-500"}`}>
+      {p.children}
+    </span>
+  );
+  // Situaciones como bandas: PJ = banda llena, expulsión = rayada.
+  const bandas = (clave: string) => situaciones?.filas.find((f) => f.clave === clave)?.tramos ?? [];
+  const hayPJ = !!situaciones && ["pj_nuestro", "pj_rival", "expulsion_nuestra", "expulsion_rival"]
+    .some((k) => bandas(k).length > 0);
+  const carriles: { id: MarcaLinea["carril"] | "sit"; titulo: string }[] = [
+    { id: "gol", titulo: t("inf_cr_goles") },
+    { id: "disparo", titulo: t("inf_cr_disparos") },
+    { id: "falta", titulo: t("inf_cr_faltas") },
+    ...(marcas.some((m) => m.carril === "tarjeta") ? [{ id: "tarjeta" as const, titulo: t("inf_cr_tarjetas") }] : []),
+    ...(marcas.some((m) => m.carril === "tm") ? [{ id: "tm" as const, titulo: t("inf_cr_tm") }] : []),
+    ...(hayPJ ? [{ id: "sit" as const, titulo: t("inf_cr_situaciones") }] : []),
+  ];
+  const filaCarril = (id: MarcaLinea["carril"] | "sit", nuestro: boolean) => (
+    <div className="relative h-[9px] flex-1" style={{ backgroundColor: nuestro ? "#f4f4f5" : "#fafafa" }}>
+      <Guias />
+      {id === "sit"
+        ? (["pj", "exp"] as const).flatMap((tipo) =>
+            bandas(`${tipo === "pj" ? "pj" : "expulsion"}_${nuestro ? (tipo === "pj" ? "nuestro" : "nuestra") : (tipo === "pj" ? "rival" : "rival")}`)
+              .map((b, i) => (
+                <svg key={`${tipo}${i}`} className="absolute top-[1px] h-[7px]" preserveAspectRatio="none"
+                     viewBox="0 0 10 7" style={{ left: pct(b.desde), width: `${((b.hasta - b.desde) / total) * 100}%` }}>
+                  {tipo === "pj"
+                    ? <rect width="10" height="7" fill={nuestro ? cNos : cRiv} opacity="0.45" />
+                    : <rect width="10" height="7" fill="url(#rayas-exp)" stroke={nuestro ? cNos : cRiv} strokeWidth="0.6" />}
+                </svg>
+              )))
+        : marcas.filter((m) => m.carril === id && m.nuestro === nuestro).map((m, i) => (
+            <span key={i} className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 leading-none"
+                  style={{ left: pct(m.t) }}>
+              <Forma tipo={m.tipo} color={nuestro ? cNos : cRiv} />
+            </span>
+          ))}
+    </div>
+  );
+  // Eje: cada 5 minutos de partido.
+  const ticks: number[] = [];
+  for (let s = 0; s <= total; s += 300) ticks.push(s);
+  return (
+    <div>
+      {/* patrón de rayas de las expulsiones (definido una vez) */}
+      <svg width="0" height="0" className="absolute" aria-hidden>
+        <defs>
+          <pattern id="rayas-exp" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="3" height="3" fill="#fff" />
+            <line x1="0" y1="0" x2="0" y2="3" stroke="#3f3f46" strokeWidth="1.4" />
+          </pattern>
+        </defs>
+      </svg>
+      {/* Leyenda */}
+      <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[7.5px] text-zinc-600">
+        <span>{t("inf_cr_ley_filas", { nos: inf.cabecera.nosotros, rival: inf.cabecera.rival })}</span>
+        <span><Forma tipo="gol" color={cNos} /> {t("inf_cr_ley_gol")}</span>
+        <span><Forma tipo="puerta" color={cNos} /> {t("inf_cr_ley_puerta")}</span>
+        <span><Forma tipo="otro" color={cNos} /> {t("inf_cr_ley_otro")}</span>
+        <span><Forma tipo="falta" color={cNos} /> {t("inf_cr_ley_falta")}</span>
+        <span><Forma tipo="acumulada" color={cNos} /> {t("inf_cr_ley_acumulada")}</span>
+        <span><Forma tipo="amarilla" color={cNos} /> <Forma tipo="roja" color={cNos} /> {t("inf_cr_ley_tarjetas")}</span>
+        <span><Forma tipo="tm" color={cNos} /> {t("inf_cr_ley_tm")}</span>
+        {hayPJ && <span><Forma tipo="pj" color={cNos} /> {t("inf_cr_ley_pj")}</span>}
+        {hayPJ && <span><Forma tipo="exp" color={cNos} /> {t("inf_cr_ley_exp")}</span>}
+      </div>
+      {/* Carriles de lo que pasó */}
+      <div className="mb-2 space-y-[3px]">
+        {carriles.map((c) => {
+          const n = (nuestro: boolean) => (c.id === "sit" ? "" : marcas.filter((m) => m.carril === c.id && m.nuestro === nuestro).length);
+          return (
+            <div key={c.id} className="flex items-stretch gap-1.5">
+              <Izq fuerte>{c.titulo}</Izq>
+              <div className="flex flex-1 flex-col gap-px">
+                {filaCarril(c.id, true)}
+                {filaCarril(c.id, false)}
+              </div>
+              <span className="flex w-9 flex-col justify-between text-right font-mono text-[7.5px] leading-[9px] tabular-nums">
+                <span style={{ color: cNos }}>{n(true)}</span>
+                <span style={{ color: cRiv }}>{n(false)}</span>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {/* Una barra por jugador con sus tramos en pista */}
+      <div className="space-y-[2px]">
+        {todos.map((j) => (
+          <div key={j.nombre} className="flex items-center gap-1.5">
+            <span className="w-6 shrink-0 text-right font-mono text-[9px] font-bold"
+                  style={{ color: MARCA_INFORME.color }}>{j.dorsal}</span>
+            <span className="w-[4.625rem] shrink-0 truncate text-[9px]">{j.nombre}</span>
+            <div className="relative h-2.5 flex-1 bg-zinc-100">
+              {inf.tramos
+                .filter((tr) => tr.enPista.includes(j.nombre))
+                .map((tr, i) => (
+                  <div key={i} className="absolute top-0 h-2.5"
+                       style={{
+                         left: pct(tr.desde),
+                         width: `${Math.max(0.4, ((tr.hasta - tr.desde) / total) * 100)}%`,
+                         backgroundColor: MARCA_INFORME.color,
+                       }} />
+                ))}
+              <Guias />
+            </div>
+            <span className="w-9 text-right font-mono text-[9px] tabular-nums">
+              {mmss(j.segundos)}
+            </span>
+          </div>
+        ))}
+      </div>
+      {/* Eje de minutos */}
+      <div className="mt-0.5 flex items-start gap-1.5">
+        <span className="w-[6.5rem] shrink-0" />
+        <div className="relative h-3 flex-1 text-[7px] text-zinc-500">
+          {ticks.map((s) => (
+            <span key={s} className="absolute -translate-x-1/2 tabular-nums" style={{ left: pct(s) }}>
+              {Math.round(s / 60)}&apos;
+            </span>
+          ))}
+        </div>
+        <span className="w-9 shrink-0" />
+      </div>
     </div>
   );
 }
@@ -666,7 +816,7 @@ function InformeClasico(props: { nuevo: boolean }) {
       {/* ── 5 · Cronograma de rotaciones ──────────────────────────────── */}
       {inf.tramos.length > 1 && (
         <Seccion titulo={t("inf_sec_cronograma")} ico="inf_sec_cronograma">
-          <Cronograma inf={inf} />
+          <Cronograma inf={inf} marcas={partido ? marcasLineaTiempo(partido) : []} situaciones={situaciones} />
           <p className="mt-1 text-[8px] text-zinc-500">{t("inf_nota_cronograma")}</p>
         </Seccion>
       )}
@@ -674,15 +824,39 @@ function InformeClasico(props: { nuevo: boolean }) {
       {/* ── Rotaciones individuales: cuándo entró y salió cada uno ────── */}
       {inf.rotaciones.some((r) => r.tramos.length > 1) && (
         <Seccion titulo={t("inf_sec_rotaciones")} ico="inf_sec_rotaciones">
+          {/* Lo principal es lo que DURA cada turno (Arkaitz, 30/11/2026);
+              el minuto de la parte en que entró va debajo, en pequeño. Un
+              turno que cruza el descanso son dos. */}
           <Tabla
-            alinearDerecha={3}
-            cols={["", t("inf_jugador"), t("inf_periodos"), t("inf_veces"), t("inf_min")]}
-            filas={inf.rotaciones.map((r) => [
-              r.dorsal, r.nombre,
-              r.tramos.map((x) => `${mmss(x.desde)}–${mmss(x.hasta)}`).join("  "),
-              r.tramos.length,
-              <CP key="m" v={mmss(r.segundos)} partes={jp(r.nombre, (x) => mmss(x.segundos))} />,
-            ])}
+            alinearDerecha={2 + c.partesJugadas.length}
+            cols={["", t("inf_jugador"), ...c.partesJugadas.map((p) => t("inf_turnos_parte", { parte: p })),
+                   t("inf_veces"), t("inf_turno_medio"), t("inf_min")]}
+            filas={inf.rotaciones.map((r) => {
+              const turnos = turnosDeRotacion(r.tramos, inf);
+              // Un «turno» de unos segundos casi siempre es un cambio apuntado
+              // y corregido al momento: se enseña en gris y no cuenta para
+              // las veces ni para el turno medio.
+              const buenos = turnos.filter((x) => x.dura >= TURNO_MINIMO_SEG);
+              const medio = buenos.length ? buenos.reduce((a2, x) => a2 + x.dura, 0) / buenos.length : 0;
+              return [
+                r.dorsal, r.nombre,
+                ...c.partesJugadas.map((p) => (
+                  <span key={p} className="flex flex-wrap gap-x-2 gap-y-0.5">
+                    {turnos.filter((x) => x.parte === p).map((x, i) => (
+                      <span key={i} className="inline-flex flex-col items-center leading-[1.05]">
+                        <span className={x.dura >= TURNO_MINIMO_SEG ? "font-bold tabular-nums" : "tabular-nums text-zinc-400"}>
+                          {mmss(x.dura)}
+                        </span>
+                        <span className="text-[6.5px] text-zinc-400 tabular-nums">{mmss(x.entra)}</span>
+                      </span>
+                    ))}
+                  </span>
+                )),
+                buenos.length,
+                mmss(medio),
+                <CP key="m" v={mmss(r.segundos)} partes={jp(r.nombre, (x) => mmss(x.segundos))} />,
+              ];
+            })}
             nota={t("inf_nota_rotaciones")}
           />
         </Seccion>
