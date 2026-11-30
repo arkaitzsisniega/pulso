@@ -79,10 +79,10 @@
     },
     "CALVO": {
       "nombre": "CALVO",
-      "totalSegundos": 1166.455,
+      "totalSegundos": 1046.455,
       "porParte": {
         "1T": 760.1589999999999,
-        "2T": 406.29599999999994,
+        "2T": 286.29599999999994,
         "PR1": 0,
         "PR2": 0
       },
@@ -3224,6 +3224,20 @@
       "zonaCampo": "A7"
     },
     {
+      "id": "sit01a2nk",
+      "parte": "2T",
+      "segundosParte": 470,
+      "segundosPartido": 470,
+      "timestampReal": 1792859296590,
+      "marcador": {
+        "inter": 5,
+        "rival": 2
+      },
+      "tipo": "roja",
+      "equipo": "RIVAL",
+      "jugador": "#7"
+    },
+    {
       "id": "2kz9juvsmvmm5bew",
       "tipo": "accion_individual",
       "parte": "2T",
@@ -3507,6 +3521,20 @@
       }
     },
     {
+      "id": "sit02ebwv",
+      "parte": "2T",
+      "segundosParte": 668.623,
+      "segundosPartido": 668.623,
+      "timestampReal": 1792859593032,
+      "marcador": {
+        "inter": 5,
+        "rival": 2
+      },
+      "tipo": "roja",
+      "equipo": "INTER",
+      "jugador": "ORTEGA"
+    },
+    {
       "id": "k95ow42rmvmmbaw8",
       "tipo": "cambio",
       "parte": "2T",
@@ -3532,7 +3560,7 @@
         "rival": 2
       },
       "sale": "ORTEGA",
-      "entra": "CALVO"
+      "entra": ""
     },
     {
       "id": "wcd90qmcmvmmbcfy",
@@ -3551,7 +3579,7 @@
     {
       "tipo": "falta",
       "equipo": "RIVAL",
-      "jugador": "CALVO",
+      "jugador": "MARIN",
       "zonaCampo": "D8",
       "id": "1ye6607wmvmmbnj9",
       "parte": "2T",
@@ -3640,6 +3668,20 @@
       "zonaCampo": "D1"
     },
     {
+      "id": "sit03gww3",
+      "parte": "2T",
+      "segundosParte": 789.123,
+      "segundosPartido": 789.123,
+      "timestampReal": 1792859745468,
+      "marcador": {
+        "inter": 5,
+        "rival": 2
+      },
+      "tipo": "cambio",
+      "sale": "",
+      "entra": "CALVO"
+    },
+    {
       "id": "oejl0c0omvmmfhuq",
       "tipo": "accion_individual",
       "parte": "2T",
@@ -3653,6 +3695,20 @@
       "jugador": "NEGRO",
       "accion": "unoDef_g",
       "zonaCampo": "D3"
+    },
+    {
+      "id": "sit04hd00",
+      "parte": "2T",
+      "segundosParte": 810,
+      "segundosPartido": 810,
+      "timestampReal": 1792859799320,
+      "marcador": {
+        "inter": 5,
+        "rival": 2
+      },
+      "tipo": "portero_jugador",
+      "equipo": "RIVAL",
+      "estado": "inicio"
     },
     {
       "id": "4x19dtvgmvmmg29c",
@@ -3814,7 +3870,7 @@
       },
       "tipo": "gol",
       "equipo": "RIVAL",
-      "accion": "Pérdida en salida de presión",
+      "accion": "4x5",
       "zonaCampo": "A5",
       "zonaPorteria": "P4"
     },
