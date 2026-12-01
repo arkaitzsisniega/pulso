@@ -52,13 +52,14 @@ const BP = process.env.NEXT_EXPORT === "1" ? (process.env.CRONO_BASEPATH || "/pu
 // intacto; los demás usan "manifest-<id>.json" (p.ej. la demo → manifest-pulso.json).
 const MANIFEST = `${BP}/manifest${CLIENTE.id === "inter" ? "" : `-${CLIENTE.id}`}.json`;
 
-// Icono de la pantalla de inicio («Añadir a pantalla de inicio» en Safari).
-// Desde el 23/11/2026 TODOS los clientes (inter, filial, juvenil y la demo)
-// llevan el emblema de PULSO con un pequeño cronómetro (decisión de Arkaitz:
-// «la web y el crono van con el icono de PULSO»). public/icons-pulso/, fondo
-// blanco opaco: iOS pinta de negro lo transparente. Los cuatro manifest
-// apuntan a la misma carpeta.
-const ICONOS = `${BP}/icons-pulso`;
+// Icono de la pantalla de inicio («Añadir a pantalla de inicio» en Safari) y
+// de la pestaña. Desde el 1/12/2026 (decisión de Arkaitz) el Inter lleva su
+// escudo VERDE con un pequeño cronómetro (public/icons-inter/) y filial,
+// juvenil, la demo y los clubes nuevos, el emblema de PULSO con cronómetro
+// (public/icons-pulso/). Lo elige `iconos` de clientes.ts; el manifest de cada
+// cliente apunta a la misma carpeta. Fondo blanco opaco: iOS pinta de negro lo
+// transparente.
+const ICONOS = `${BP}/${CLIENTE.iconos ?? "icons-pulso"}`;
 const APPLE_TOUCH = `${ICONOS}/icon-180.png`;
 
 export const metadata: Metadata = {

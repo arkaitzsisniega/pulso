@@ -78,6 +78,13 @@ export interface ConfigCliente {
    *  Inter lleva su escudo oficial VERDE en todas partes, con el interior
    *  relleno de blanco para que se lea también en el modo Pabellón (oscuro). */
   escudoInforme?: string;
+  /** Carpeta de `public/` con los iconos de la app (pantalla de inicio,
+   *  pestaña y manifest): icon-120…512 y el maskable, PNG con fondo blanco
+   *  opaco. Sin esta línea, "icons-pulso" (el logo de PULSO con cronómetro).
+   *  Desde el 1/12/2026 (decisión de Arkaitz) SOLO el Inter lleva el suyo, su
+   *  escudo verde con cronómetro ("icons-inter"); filial, juvenil, la demo y
+   *  los clubes nuevos, PULSO. Si se cambia, cambiar también su manifest. */
+  iconos?: string;
   /** Servidor de partidos del club (fase 2, 21/11/2026; lib/servidor.ts):
    *  true = cada partido se sube solo a `URL_SERVIDOR` en cuanto hay red y
    *  sale «Partidos del club» en el inicio. false = el crono de siempre, sin
@@ -130,6 +137,7 @@ const CLIENTES: Record<string, ConfigCliente> = {
     partidoEjemplo: false,
     colorPropio: VERDE_INTER,
     escudo: "escudos/inter-verde.png", // el oficial VERDE, el mismo en los tres equipos del club
+    iconos: "icons-inter", // 1/12/2026: icono de la app = escudo verde (solo el Inter)
     servidor: true, // 25/11/2026: decisión de Arkaitz, el Inter sube al servidor (filial y juvenil, NO)
   },
   // Filial (28/8/2026). MISMO código que el Inter, otro build: su roster, su
