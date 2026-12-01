@@ -14,15 +14,16 @@
  * completo, que es el que se parece al del club, y se le pasó lo bueno del
  * normal (cifras por partes, minuto de entrada de cada turno, cronograma con
  * disparos y tiempos muertos) más dos bloques nuevos: «El equipo con cada
- * jugador en pista» y «Quién mandó». El interruptor clásico / nuevo sigue.
+ * jugador en pista» y «Quién mandó». Desde el 1/12/2026 ya no hay interruptor
+ * clásico / nuevo: el informe sale SIEMPRE con la piel nueva (lib/aspecto.ts).
  */
 import InformeCompleto from "@/components/InformeCompleto";
 import { useAspecto } from "@/lib/aspecto";
 import { fijarPiel } from "@/components/InformeNuevo";
 
 export default function InformePage() {
-  // Con el aspecto NUEVO activado en el aparato, el informe sale con el lenguaje
-  // del rediseño (23/11/2026), en claro porque va a papel.
+  // El informe sale con el lenguaje del rediseño (23/11/2026), en claro porque
+  // va a papel. Desde el 1/12/2026 SIEMPRE: useAspecto() es siempre "nuevo".
   const nuevo = useAspecto() === "nuevo";
   fijarPiel(nuevo);
   return <InformeCompleto nuevo={nuevo} />;

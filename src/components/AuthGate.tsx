@@ -32,6 +32,8 @@ import {
 } from "@/lib/clientes";
 import { abrirSobre, guardarPlantilla, plantillaDeUnPartido, type EstadoPlantilla } from "@/lib/plantillaCifrada";
 import { db, type Partido } from "@/lib/db";
+import { useAspecto } from "@/lib/aspecto";
+import { PantallaCargando, PantallaClave } from "@/components/PantallaVacia";
 
 // La clave de sesión es por cliente para no cruzar logins entre clubes.
 // Para el Inter da "inter_crono_auth", IDÉNTICO al de antes → no desloguea.
@@ -83,13 +85,15 @@ async function comprobarContrasena(pass: string): Promise<boolean> {
   return PASS_HASHES_CLIENTE.includes(await sha256(pass));
 }
 
-/** Formulario de contraseña (el de entrar y el de cargar la plantilla). */
-function FormContrasena({ alAcertar, boton }: { alAcertar: () => void; boton: string }) {
+/** Estado y envío del campo de contraseña. Lo comparten la pantalla nueva
+ *  (PantallaClave) y el formulario pequeño de la ventana «cargar la plantilla»:
+ *  la comprobación es UNA sola (comprobarContrasena). */
+function useContrasena(alAcertar: () => void) {
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [comprobando, setComprobando] = useState(false);
 
-  const enviar = async (e?: React.FormEvent) => {
+  const intentarEntrar = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!input.trim() || comprobando) return;
     setComprobando(true);
@@ -113,8 +117,15 @@ function FormContrasena({ alAcertar, boton }: { alAcertar: () => void; boton: st
     }
   };
 
+  return { input, setInput, error, comprobando, intentarEntrar };
+}
+
+/** Formulario pequeño de contraseña: el de la ventana «cargar la plantilla»
+ *  que se abre desde el aviso del inicio (encima de la pantalla nueva). */
+function FormContrasena({ alAcertar, boton }: { alAcertar: () => void; boton: string }) {
+  const { input, setInput, error, comprobando, intentarEntrar } = useContrasena(alAcertar);
   return (
-    <form onSubmit={enviar}>
+    <form onSubmit={intentarEntrar}>
       <input type="password"
         value={input}
         onChange={(e) => setInput(e.target.value)}
@@ -139,6 +150,9 @@ function FormContrasena({ alAcertar, boton }: { alAcertar: () => void; boton: st
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   useIdioma();
+  // Desde el 1/12/2026 siempre "nuevo" (lib/aspecto.ts): los dibujos clásicos
+  // de abajo (Cargando, entrar, cargar la plantilla) ya no se alcanzan.
+  const nuevo = useAspecto() === "nuevo";
   const ruta = usePathname();
   const [fase, setFase] = useState<Fase>("comprobando");
   const [estado, setEstado] = useState<EstadoPlantilla>("abierta");
@@ -171,6 +185,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     setFase("dentro");
   };
 
+  // El campo de la pantalla grande (entrar o cargar la plantilla una vez).
+  const clave = useContrasena(alAcertar);
+
   const seguirSinContrasena = () => {
     if (!enCurso) return;
     const jugadores = plantillaDeUnPartido(enCurso);
@@ -183,6 +200,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   // Mientras comprobamos por primera vez, no renderizar nada (evita flash de
   // login antes de que veamos que estaba autorizado).
   if (fase === "comprobando") {
+    // Aspecto nuevo: el mismo «Cargando…» que las demás pantallas (23/11/2026).
+    if (nuevo) return <PantallaCargando />;
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center">
         <span className="text-sm text-zinc-500">{t("cargando")}</span>
@@ -226,6 +245,25 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     );
   }
 
+  if (fase === "desbloquear" && nuevo) {
+    // «Una sola vez: escribe la contraseña» con el dibujo nuevo; si hay un
+    // partido a medias, debajo la salida para seguirlo sin contraseña.
+    return (
+      <PantallaClave valor={clave.input} onValor={clave.setInput} error={clave.error}
+        comprobando={clave.comprobando} onEntrar={clave.intentarEntrar}
+        titulo={t("plant_titulo")} ayuda={t("plant_explica")} boton={t("plant_cargar")}
+        extra={enCurso && (
+          <div className="pz-capa pz-clave-partido" data-partido-a-medias="">
+            <h2>{t("plant_partido_titulo")}</h2>
+            <p>{t("plant_partido_explica", { rival: enCurso.config?.rival || "?" })}</p>
+            <button type="button" className="pz-vac-btn" onClick={seguirSinContrasena}>
+              <span>{t("plant_partido_seguir")}</span>
+            </button>
+          </div>
+        )} />
+    );
+  }
+
   if (fase === "desbloquear") {
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-6 gap-6">
@@ -254,7 +292,14 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Pantalla de login
+  // Pantalla de login. Aspecto nuevo (23/11/2026): mismo estado y mismo
+  // intentarEntrar, solo cambia el dibujo. El clásico de abajo queda inalcanzable.
+  if (nuevo) {
+    return <PantallaClave valor={clave.input} onValor={clave.setInput} error={clave.error}
+      comprobando={clave.comprobando} onEntrar={clave.intentarEntrar} />;
+  }
+
+  // Pantalla de login (aspecto clásico)
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-6">
       <div className="bg-zinc-900 rounded-2xl p-8 w-full max-w-md">
