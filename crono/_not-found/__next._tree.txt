@@ -1,4 +1,4 @@
 :HL["/pulso/crono/_next/static/chunks/0pf1t16s.~768.css","style"]
 :HL["/pulso/crono/_next/static/chunks/0a_~swtn4jcwe.css","style"]
 :HL["/pulso/crono/escudos/inter-verde.png","image"]
-0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"/_not-found","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"auLkr_Fhne4ZM4rPDYFpM"}
+0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"/_not-found","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"vL-Ok4omxxMjgn-30iSOe"}
