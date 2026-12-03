@@ -90,7 +90,7 @@ export interface ConfigCliente {
    *  sale «Partidos del club» en el inicio. false = el crono de siempre, sin
    *  una sola petición al servidor. Se enciende club a club (demo → juvenil →
    *  filial → Inter, y el Inter con permiso): desde el 25/11/2026, la demo y el
-   *  Inter (decisión de Arkaitz); filial y juvenil siguen sin servidor. */
+   *  Inter (decisión de Arkaitz); filial y juvenil, desde el 3/12/2026. */
   servidor: boolean;
 }
 
@@ -138,7 +138,7 @@ const CLIENTES: Record<string, ConfigCliente> = {
     colorPropio: VERDE_INTER,
     escudo: "escudos/inter-verde.png", // el oficial VERDE, el mismo en los tres equipos del club
     iconos: "icons-inter", // 1/12/2026: icono de la app = escudo verde (solo el Inter)
-    servidor: true, // 25/11/2026: decisión de Arkaitz, el Inter sube al servidor (filial y juvenil, NO)
+    servidor: true, // 25/11/2026: decisión de Arkaitz, el Inter sube al servidor
   },
   // Filial (28/8/2026). MISMO código que el Inter, otro build: su roster, su
   // contraseña, su URL (/crono-filial/) y su base local. No comparte NADA con
@@ -156,7 +156,7 @@ const CLIENTES: Record<string, ConfigCliente> = {
     partidoEjemplo: false,
     colorPropio: VERDE_INTER,
     escudo: "escudos/inter-verde.png", // el oficial VERDE, el mismo en los tres equipos del club
-    servidor: false,
+    servidor: true, // 3/12/2026: decisión de Arkaitz, también sube al servidor
   },
   // Juvenil División de Honor (11/11/2026). Igual que el filial: mismo código,
   // otro build, con su plantilla, su contraseña, su URL (/crono-juvenil/) y su
@@ -174,7 +174,7 @@ const CLIENTES: Record<string, ConfigCliente> = {
     partidoEjemplo: false,
     colorPropio: VERDE_INTER,
     escudo: "escudos/inter-verde.png", // el oficial VERDE, el mismo en los tres equipos del club
-    servidor: false,
+    servidor: true, // 3/12/2026: decisión de Arkaitz, también sube al servidor
   },
   pulso: {
     id: "pulso",

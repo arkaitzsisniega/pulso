@@ -131,7 +131,7 @@ console.log("── 5 · Dónde actúa ──");
 {
   const sv = leer("./servidor.ts");
   ok(/export function traerTodos[\s\S]*?if \(!SERVIDOR_ACTIVO \|\| !estado\.sesion\) return Promise\.resolve\(null\);/.test(sv),
-    "servidor apagado (filial, juvenil) o aparato sin conectar: no hace nada");
+    "servidor apagado o aparato sin conectar: no hace nada");
   ok(/navigator\.onLine === false\) return Promise\.resolve\(null\)/.test(sv), "sin red, el automático ni lo intenta");
   ok(/m\.enExclusiva\([\s\S]*?decidir\(\{ \.\.\.r, version \}\)[\s\S]*?marcarBajado\([^)]*, false\)/.test(sv),
     "se vuelve a decidir justo antes de guardar, y queda como «solo mirar»");
