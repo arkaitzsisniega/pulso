@@ -17,6 +17,7 @@ import { InicioNuevo } from "@/components/InicioNuevo";
 import { conIconos } from "@/components/DirectoNuevo";
 import { useImportarPartido } from "@/components/ImportarPartido";
 import { useServidorClub, IconoSubida } from "@/components/ServidorClub";
+import { anotarBorrado } from "@/lib/servidor";
 import { SERVIDOR_ACTIVO } from "@/lib/clientes";
 
 export default function Home() {
@@ -90,6 +91,7 @@ export default function Home() {
   const borrar = async (id: string) => {
     if (!confirm(t("home_borrar_confirm"))) return;
     await borrarPartido(id);
+    anotarBorrado(id);          // «traer» solo no lo devuelve (lib/servidor.ts)
     recargar();
   };
 

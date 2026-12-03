@@ -292,6 +292,48 @@ export function hayQueSeguir(f: FichaSubida | undefined, estadoPartido: string |
   return soloMirar(f) && estadoPartido === "en_curso" && visible;
 }
 
+// ── Traer los partidos del club (3/12/2026) ───────────────────────────────
+
+/** Qué hacer con un partido del servidor al «traer todos» (solo o con el
+ *  botón). Nunca se pisa lo que apunta este aparato ni algo cambiado aquí:
+ *    · traer      — aquí no está: se guarda para mirar (ficha «ajeno»).
+ *    · actualizar — aquí hay una copia de SOLO MIRAR, sin nada encima, y el
+ *                   servidor tiene una versión más nueva.
+ *    · nada       — todo lo demás (ver `motivo`). */
+export type DecisionTraer = "traer" | "actualizar" | "nada";
+export type MotivoTraer =
+  | "no_esta" | "mas_nuevo"                     // traer / actualizar
+  | "excluido" | "id" | "mio" | "borrado_aqui"  // nada…
+  | "sin_ficha" | "no_ajeno" | "cambios_aqui" | "al_dia";
+
+export function decidirTraer(
+  remoto: Pick<PartidoClub, "id" | "version" | "dueno">,
+  local: { actualizado: number } | undefined,
+  ficha: FichaSubida | undefined,
+  opts: { yo: string; excluir?: ReadonlySet<string>; borradosAqui?: ReadonlySet<string> },
+): { decision: DecisionTraer; motivo: MotivoTraer } {
+  const nada = (motivo: MotivoTraer) => ({ decision: "nada" as const, motivo });
+  if (opts.excluir?.has(remoto.id)) return nada("excluido");
+  if (!RE_ID_PARTIDO.test(remoto.id)) return nada("id");
+  // Lo apunta este aparato (con su llave de ahora o con la de antes de volver
+  // a conectar): lo suyo es lo último y se queda como está, esté o no aquí.
+  if (remoto.dueno.soy_yo || (!!opts.yo && remoto.dueno.id === opts.yo)
+      || (!!ficha?.subidoPor && remoto.dueno.id === ficha.subidoPor)) return nada("mio");
+  if (!local) {
+    // Se borró aquí a propósito: solo no vuelve (con «Abrir…» o el botón, sí).
+    if (opts.borradosAqui?.has(remoto.id)) return nada("borrado_aqui");
+    return { decision: "traer", motivo: "no_esta" };
+  }
+  // Aquí hay uno con ese id. Solo se toca si es una copia de SOLO MIRAR…
+  if (!ficha) return nada("sin_ficha");          // nunca se subió ni se bajó: no se sabe qué es
+  if (ficha.estado !== "ajeno") return nada("no_ajeno");
+  // …sin nada apuntado encima desde que se bajó…
+  if (ficha.subidoActualizado === undefined || local.actualizado !== ficha.subidoActualizado) return nada("cambios_aqui");
+  // …y si el servidor tiene una versión más nueva.
+  if ((ficha.version ?? 0) >= remoto.version) return nada("al_dia");
+  return { decision: "actualizar", motivo: "mas_nuevo" };
+}
+
 // ── El motor de la cola ───────────────────────────────────────────────────
 
 /** Lo que el motor necesita de la base local (Dexie en el crono, un Map en
@@ -346,11 +388,40 @@ export class MotorSubida {
   /** Carga la cola guardada (para pintar los estados antes de la 1.ª pasada). */
   async cargar(): Promise<void> {
     this.cargada = true;
-    for (const f of await this.d.almacen.fichas()) {
-      // Una subida cortada a medias (se cerró la app): vuelve a la cola.
-      this.fichas.set(f.id, f.estado === "subiendo" ? { ...f, estado: "pendiente", proximoIntento: 0 } : f);
+    this.carga = (async () => {
+      for (const f of await this.d.almacen.fichas()) {
+        // Una subida cortada a medias (se cerró la app): vuelve a la cola.
+        this.fichas.set(f.id, f.estado === "subiendo" ? { ...f, estado: "pendiente", proximoIntento: 0 } : f);
+      }
+      this.avisar();
+    })();
+    return this.carga;
+  }
+  private carga: Promise<void> | null = null;
+
+  /** La cola ya leída de la base (sin volver a leerla si ya se hizo). */
+  async asegurarCargada(): Promise<void> {
+    if (!this.cargada) return this.cargar();
+    await this.carga;
+  }
+
+  /** Guardar aquí algo bajado del servidor SIN que una pasada se cuele en
+   *  medio (entre guardar el partido y su ficha, una pasada lo vería como
+   *  nuevo y lo subiría). Espera a que acabe la que esté en marcha y, mientras
+   *  dura `fn`, las que se pidan esperan; al acabar se hace la pendiente. */
+  async enExclusiva<T>(fn: () => Promise<T>): Promise<T> {
+    while (this.corriendo) { try { await this.corriendo; } catch { /* da igual */ } }
+    // El cerrojo se pone ANTES de llamar a `fn` (lo síncrono de `fn` ya cuenta).
+    const vacio: ResumenPasada = { subidos: [], fallidos: [], pendientes: 0 };
+    let soltar!: () => void;
+    this.corriendo = new Promise<ResumenPasada>((r) => { soltar = () => r(vacio); });
+    try {
+      return await fn();
+    } finally {
+      soltar();
+      this.corriendo = null;
+      if (this.otraVez) { this.otraVez = false; void this.pasada().catch(() => {}); }
     }
-    this.avisar();
   }
 
   private avisar() { this.d.alCambiar?.(this.fichas); }

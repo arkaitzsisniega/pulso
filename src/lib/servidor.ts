@@ -25,9 +25,11 @@ import { estadoFin, marcarFinalizado } from "./finPartido";
 import { guardarPartidoImportado } from "./store";
 import {
   MotorSubida, iniciarSesion, listarDelClub, bajarPartido, tomarControl, seguirPartido, soloMirar,
+  decidirTraer,
   type AlmacenCola, type FichaSubida, type SesionServidor, type ResultadoSesion,
   type DuenoPartido,
 } from "./colaSubida";
+import type { Partido } from "./db";
 
 export { SERVIDOR_ACTIVO };
 export const INTERVALO_MS = 10_000;
@@ -259,4 +261,123 @@ export async function guardarParaMirar(texto: string, version: number, dueno: Du
   await guardarPartidoImportado(p, false);
   await elMotor().marcarBajado(p.id, p.actualizado, version, dueno, false);
   return true;
+}
+
+// ── Traer los partidos del club (3/12/2026) ───────────────────────────────
+//
+// En un aparato conectado, al abrir el inicio (y con el botón «Traer todos»):
+// lo que hay en el servidor y aquí no, se trae para MIRAR; y lo que aquí es una
+// copia de solo mirar sin tocar, se pone al día. La regla, en
+// `decidirTraer` (colaSubida.ts, con su test). Lo que apunta este aparato o
+// tiene algo apuntado aquí no se toca nunca.
+
+const CLAVE_BORRADOS = `${CLIENTE_ID}_servidor_borrados`;
+const MAX_BORRADOS = 300;
+
+function leerBorrados(): Set<string> {
+  try {
+    const a = JSON.parse(localStorage.getItem(CLAVE_BORRADOS) || "[]");
+    return new Set(Array.isArray(a) ? a.filter((x) => typeof x === "string") : []);
+  } catch { return new Set(); }
+}
+
+/** Se ha borrado un partido en este aparato: «traer» solo no lo devuelve
+ *  (con «Abrir en este aparato» o «Traer todos», sí). */
+export function anotarBorrado(id: string): void {
+  if (!SERVIDOR_ACTIVO) return;
+  try {
+    const l = [...leerBorrados()].filter((x) => x !== id);
+    l.push(id);
+    localStorage.setItem(CLAVE_BORRADOS, JSON.stringify(l.slice(-MAX_BORRADOS)));
+  } catch { /* sin almacenamiento: no pasa nada */ }
+}
+
+/** Validar lo que llega del servidor como lo hace el importador (y cerrar el
+ *  que llega con la última parte completa). null = no es un partido. */
+function partidoDelServidor(texto: string): Partido | null {
+  const v = validarArchivo(texto, { cliente: CLIENTE_ID, roster: ROSTER.map((j) => j.nombre) });
+  if (!v.ok) return null;
+  let p = v.partido;
+  if (p.estado !== "finalizado" && estadoFin(p).terminado) p = marcarFinalizado(p, "importar", Date.now());
+  return p;
+}
+
+export interface ResumenTraer {
+  traidos: number;
+  actualizados: number;
+  fallidos: number;
+  /** No se pudo pedir la lista (sin red, llave caducada…). */
+  codigo?: string;
+}
+
+let traerEnMarcha: Promise<ResumenTraer | null> | null = null;
+let ultimoAuto = 0;
+/** Al volver al inicio no se pregunta más de una vez por minuto. */
+export const ENTRE_TRAER_AUTO_MS = 60_000;
+
+/** Trae del servidor lo que falta aquí y pone al día las copias de solo
+ *  mirar. `auto` = el del inicio (respeta los borrados aquí y no se repite
+ *  antes de un minuto). null = no tocaba (servidor apagado, sin conectar…). */
+export function traerTodos(opts: { auto?: boolean } = {}): Promise<ResumenTraer | null> {
+  if (!SERVIDOR_ACTIVO || !estado.sesion) return Promise.resolve(null);
+  if (traerEnMarcha) return traerEnMarcha;
+  if (opts.auto) {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return Promise.resolve(null);
+    if (Date.now() - ultimoAuto < ENTRE_TRAER_AUTO_MS) return Promise.resolve(null);
+    ultimoAuto = Date.now();
+  }
+  traerEnMarcha = traerTodosYa(!!opts.auto).finally(() => { traerEnMarcha = null; });
+  return traerEnMarcha;
+}
+
+async function traerTodosYa(auto: boolean): Promise<ResumenTraer | null> {
+  const s = estado.sesion;
+  if (!s) return null;
+  const res: ResumenTraer = { traidos: 0, actualizados: 0, fallidos: 0 };
+  const m = elMotor();
+  await m.asegurarCargada();
+  const l = await listarDelClub(fetch, s);
+  if (!l.ok) {
+    if (l.codigo === "sin_llave") perderSesion();
+    return { ...res, codigo: l.codigo };
+  }
+  const excluir = new Set([ID_PARTIDO_EJEMPLO]);
+  const borrados = auto ? leerBorrados() : undefined;
+  const decidir = async (r: (typeof l.datos)[number]) => {
+    const yo = estado.sesion?.aparato.id ?? "";
+    const aqui = await db.partidos.get(r.id);
+    return decidirTraer(r, aqui ? { actualizado: aqui.actualizado } : undefined, m.fichas.get(r.id),
+      { yo, excluir, borradosAqui: borrados });
+  };
+  for (const r of l.datos) {
+    try {
+      const d = await decidir(r);
+      if (d.decision === "nada") continue;
+      if (!estado.sesion) break;
+      const b = await bajarPartido(fetch, s, r.id);
+      if (!b.ok) {
+        if (b.codigo === "sin_llave") { perderSesion(); break; }
+        res.fallidos += 1; continue;
+      }
+      const p = partidoDelServidor(b.datos.texto);
+      if (!p || p.id !== r.id) { res.fallidos += 1; continue; }
+      const version = b.datos.version || r.version;
+      const dueno: DuenoPartido = { id: r.dueno.id, nombre: r.dueno.nombre };
+      const hecho = await m.enExclusiva(async () => {
+        // Otra vez, ya sin nada que pueda cambiar en medio: en el rato de la
+        // descarga se ha podido tomar el control, apuntar algo o abrirlo a mano.
+        const otra = await decidir({ ...r, version });
+        if (otra.decision !== d.decision) return false;
+        await guardarPartidoImportado(p, false);
+        await m.marcarBajado(r.id, p.actualizado, version, dueno, false);
+        return true;
+      });
+      if (!hecho) continue;
+      if (d.decision === "traer") res.traidos += 1; else res.actualizados += 1;
+    } catch (e) {
+      console.warn("[servidor] traer", r.id, e);
+      res.fallidos += 1;
+    }
+  }
+  return res;
 }

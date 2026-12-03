@@ -12,6 +12,9 @@
  *     quién apunta cada partido, «Abrir en este aparato» (la misma ventana de
  *     «Importar partido», con su pregunta si ya hay uno con ese id) y «Tomar el
  *     control» con confirmación.
+ *     Y «Traer todos» (3/12/2026): al abrir el inicio, y con el botón, trae
+ *     solo lo que falta aquí y pone al día las copias de solo mirar
+ *     (lib/servidor.ts → traerTodos; la regla en colaSubida.decidirTraer).
  *   · useSoloMirar / useSeguirEnDirecto / BannerSoloMirar (fase 3): en la
  *     pantalla del partido, si lo apunta OTRO aparato, solo se mira (nada se
  *     puede tocar) y se trae lo nuevo del servidor cada ~7 s (ETag/304).
@@ -27,6 +30,7 @@ import { t } from "@/lib/i18n";
 import {
   SERVIDOR_ACTIVO, arrancarSincronizacion, useServidor, conectar, desconectar, partidosDelClub,
   bajarDelClub, tomarControlDe, marcarAbierto, reintentarSubida, nombreAparatoGuardado, seguirUnaVez, guardarParaMirar,
+  traerTodos, type ResumenTraer,
 } from "@/lib/servidor";
 import { soloMirar, INTERVALO_SEGUIR_MS, type FichaSubida, type PartidoClub, type DuenoPartido } from "@/lib/colaSubida";
 import { conIconos, Ico } from "@/components/DirectoNuevo";
@@ -114,7 +118,22 @@ export function useServidorClub(opts: {
   const [trabajando, setTrabajando] = useState<string | null>(null);
   const [contrasena, setContrasena] = useState("");
   const [aparato, setAparato] = useState("");
+  const [aviso, setAviso] = useState<string | null>(null);
   const ic = (txt: string): ReactNode => (opts.nuevo ? conIconos(txt) : txt);
+
+  // Al abrir el inicio (y al conectar): traer solo, sin decir nada. Sin red o
+  // con el servidor apagado, no hace nada (traerTodos devuelve null).
+  const onCambio = useRef(opts.onCambio);
+  useEffect(() => { onCambio.current = opts.onCambio; });
+  const token = sv.sesion?.token;
+  useEffect(() => {
+    if (!SERVIDOR_ACTIVO || !token) return;
+    let vivo = true;
+    traerTodos({ auto: true })
+      .then((r) => { if (vivo && r && r.traidos + r.actualizados > 0) onCambio.current(); })
+      .catch(() => { /* silencioso */ });
+    return () => { vivo = false; };
+  }, [token]);
 
   const recargar = async () => {
     setCargando(true); setError(null);
@@ -126,7 +145,7 @@ export function useServidorClub(opts: {
   };
 
   const abrir = () => {
-    setAbierta(true); setError(null);
+    setAbierta(true); setError(null); setAviso(null);
     setAparato((a) => a || nombreAparatoGuardado());
     if (sv.sesion) void recargar();
   };
@@ -198,6 +217,27 @@ export function useServidorClub(opts: {
     if (!ok) { setError(t("sv_err_accion", { motivo: textoMotivo("no_partido") })); return false; }
     opts.onCambio();
     return true;
+  };
+
+  /** «Traer todos»: lo mismo que se hace solo al abrir, ahora y diciendo cuántos. */
+  const textoTraer = (r: ResumenTraer): string => {
+    const partes: string[] = [];
+    partes.push(r.traidos + r.actualizados === 0 ? t("sv_traer_nada")
+      : t("sv_traer_hecho", { traidos: r.traidos, actualizados: r.actualizados }));
+    if (r.fallidos > 0) partes.push(t("sv_traer_fallos", { n: r.fallidos }));
+    return partes.join(" ");
+  };
+  const traerTodo = async () => {
+    if (trabajando) return;
+    setTrabajando("traer"); setError(null); setAviso(null);
+    try {
+      const r = await traerTodos();
+      if (!r) return;
+      if (r.codigo) { setError(t("sv_err_lista", { motivo: textoMotivo(r.codigo) })); return; }
+      setAviso(textoTraer(r));
+      if (r.traidos + r.actualizados > 0) opts.onCambio();
+      await recargar();
+    } finally { setTrabajando(null); }
   };
 
   const tomar = async (p: PartidoClub) => {
@@ -309,6 +349,14 @@ export function useServidorClub(opts: {
           {t("sv_conectado", { aparato: sv.sesion.aparato.nombre })}
         </p>
         {error && <p className="text-sm text-red-300 mb-3" data-club-error="">{error}</p>}
+        {aviso && <p className="text-sm text-emerald-300 mb-3" data-club-traer-aviso="">{aviso}</p>}
+        {lista && lista.length > 0 && (
+          <button type="button" onClick={() => void traerTodo()} disabled={cargando || !!trabajando}
+            data-club-traer-todos="" style={{ touchAction: "manipulation" }}
+            className="w-full mb-3 py-3 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-base font-bold disabled:opacity-60">
+            {trabajando === "traer" ? t("sv_trabajando") : t("sv_traer_todos")}
+          </button>
+        )}
         {cargando ? <p className="text-zinc-400">{t("cargando")}</p>
           : lista && lista.length === 0 ? <p className="text-zinc-400">{t("sv_lista_vacia")}</p>
           : lista ? <div className="grid gap-2">{lista.map(fila)}</div> : null}
