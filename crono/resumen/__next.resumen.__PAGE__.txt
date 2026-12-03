@@ -1,9 +1,9 @@
 1:"$Sreact.fragment"
-2:I[47257,["/pulso/crono/_next/static/chunks/103jxe~ziwdtl.js","/pulso/crono/_next/static/chunks/176a3_e.076_7.js","/pulso/crono/_next/static/chunks/0qc1sqmhdir1o.js"],"ClientPageRoot"]
-3:I[22272,["/pulso/crono/_next/static/chunks/103jxe~ziwdtl.js","/pulso/crono/_next/static/chunks/176a3_e.076_7.js","/pulso/crono/_next/static/chunks/0qc1sqmhdir1o.js","/pulso/crono/_next/static/chunks/10ts1lkmvn6hw.js","/pulso/crono/_next/static/chunks/0sujm6bfv27at.js"],"default"]
-6:I[97367,["/pulso/crono/_next/static/chunks/103jxe~ziwdtl.js","/pulso/crono/_next/static/chunks/176a3_e.076_7.js","/pulso/crono/_next/static/chunks/0qc1sqmhdir1o.js"],"OutletBoundary"]
+2:I[47257,["/pulso/crono/_next/static/chunks/103jxe~ziwdtl.js","/pulso/crono/_next/static/chunks/0x42pet8-f6wf.js","/pulso/crono/_next/static/chunks/0qc1sqmhdir1o.js"],"ClientPageRoot"]
+3:I[22272,["/pulso/crono/_next/static/chunks/103jxe~ziwdtl.js","/pulso/crono/_next/static/chunks/0x42pet8-f6wf.js","/pulso/crono/_next/static/chunks/0qc1sqmhdir1o.js","/pulso/crono/_next/static/chunks/10ts1lkmvn6hw.js","/pulso/crono/_next/static/chunks/0sujm6bfv27at.js"],"default"]
+6:I[97367,["/pulso/crono/_next/static/chunks/103jxe~ziwdtl.js","/pulso/crono/_next/static/chunks/0x42pet8-f6wf.js","/pulso/crono/_next/static/chunks/0qc1sqmhdir1o.js"],"OutletBoundary"]
 7:"$Sreact.suspense"
-0:{"rsc":["$","$1","c",{"children":[["$","$L2",null,{"Component":"$3","serverProvidedParams":{"searchParams":{},"params":{},"promises":["$@4","$@5"]}}],[["$","script","script-0",{"src":"/pulso/crono/_next/static/chunks/10ts1lkmvn6hw.js","async":true}],["$","script","script-1",{"src":"/pulso/crono/_next/static/chunks/0sujm6bfv27at.js","async":true}]],["$","$L6",null,{"children":["$","$7",null,{"name":"Next.MetadataOutlet","children":"$@8"}]}]]}],"isPartial":false,"staleTime":300,"varyParams":null,"buildId":"vL-Ok4omxxMjgn-30iSOe"}
+0:{"rsc":["$","$1","c",{"children":[["$","$L2",null,{"Component":"$3","serverProvidedParams":{"searchParams":{},"params":{},"promises":["$@4","$@5"]}}],[["$","script","script-0",{"src":"/pulso/crono/_next/static/chunks/10ts1lkmvn6hw.js","async":true}],["$","script","script-1",{"src":"/pulso/crono/_next/static/chunks/0sujm6bfv27at.js","async":true}]],["$","$L6",null,{"children":["$","$7",null,{"name":"Next.MetadataOutlet","children":"$@8"}]}]]}],"isPartial":false,"staleTime":300,"varyParams":null,"buildId":"GYnyI3jiTxV6zw01RKKys"}
 4:{}
 5:"$0:rsc:props:children:0:props:serverProvidedParams:params"
 8:null
