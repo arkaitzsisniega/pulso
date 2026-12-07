@@ -446,8 +446,10 @@ console.log("── 11 · Configuración: los cuatro clubes encendidos y la base
   for (const id of ["filial", "juvenil"]) igual(servidorDe(id), "true", `${id}: servidor encendido (3/12/2026)`);
   igual(servidorDe("inter"), "true", "el Inter: servidor encendido (25/11/2026)");
   igual(servidorDe("pulso"), "true", "la demo (pulso): servidor encendido");
-  igual((cl.match(/servidor: (true|false),/g) ?? []).length, 4, "los cuatro clubes declaran `servidor`");
-  igual((cl.match(/servidor: true/g) ?? []).length, 4, "los cuatro encendidos (demo, Inter, filial y juvenil)");
+  // Los clubes dados de alta con alta_club.py van entre marcas y no cuentan aquí.
+  const nuestros = cl.replace(/\n  \/\/ ── inicio alta-club:[\s\S]*?\/\/ ── fin alta-club:[^\n]*/g, "");
+  igual((nuestros.match(/servidor: (true|false),/g) ?? []).length, 4, "los cuatro clubes declaran `servidor`");
+  igual((nuestros.match(/servidor: true/g) ?? []).length, 4, "los cuatro encendidos (demo, Inter, filial y juvenil)");
   ok(cl.includes('"https://datos.pulso-futsal.com"'), "la dirección del servidor: https://datos.pulso-futsal.com");
   const db = leer("./db.ts");
   ok(/version\(1\)\.stores\(\{\s*partidos: "id, estado, actualizado",\s*\}\)/.test(db), "la versión 1 sigue tal cual");

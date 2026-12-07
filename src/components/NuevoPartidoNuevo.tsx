@@ -17,7 +17,7 @@ import { CONVOCATORIA_HABITUAL } from "@/lib/convocatoria";
 import { type ReactNode } from "react";
 import { ROSTER, NOMBRE_CORTO_TC, CLIENTE } from "@/lib/clientes";
 import { PRESETS_COMPETICION } from "@/lib/db";
-import { COMPETICIONES } from "@/lib/competiciones";
+import { listaCompeticiones } from "@/lib/competiciones";
 import { t, labelCompeticion, labelCompeticionCorta } from "@/lib/i18n";
 import { variablesEquipos } from "@/lib/tema";
 import { Ico, sinEmojis, partirTitulo } from "@/components/DirectoNuevo";
@@ -169,8 +169,8 @@ export function NuevoPartidoNuevo(props: { f: FormNuevoPartido; sol: boolean; on
           <Campo label={t("nuevo_competicion")}>
             <select className="pz-in" value={f.competicion}
               onChange={(e) => f.onCompChange(e.target.value)}>
-              {COMPETICIONES.map((c) => (
-                <option key={c} value={CLIENTE.demo ? c : undefined}>{labelCompeticionCorta(c)}</option>
+              {listaCompeticiones(CLIENTE.competiciones).map((c) => (
+                <option key={c} value={c}>{labelCompeticionCorta(c)}</option>
               ))}
             </select>
           </Campo>

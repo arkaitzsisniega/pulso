@@ -22,6 +22,7 @@ import { NOMBRE_CORTO_TC } from "@/lib/clientes";
 import { t, labelCompeticion, labelCompeticionCorta, labelParte } from "@/lib/i18n";
 import { formatMMSS } from "@/lib/utils";
 import { opcionesCompeticion } from "@/lib/competiciones";
+import { CLIENTE } from "@/lib/clientes";
 import {
   cabeceraDe, validarCabecera, aplicarCabecera, hayCambiosCabecera, otrosMismoPartido,
   type CambiosCabecera, type ErrorCabecera,
@@ -100,7 +101,7 @@ export function EditarCabecera(props: {
     props.onCerrar();
   };
 
-  const competiciones = opcionesCompeticion(inicial.competicion);
+  const competiciones = opcionesCompeticion(inicial.competicion, CLIENTE.competiciones);
   const preset = PRESETS_COMPETICION[competicion];
 
   return (

@@ -22,7 +22,7 @@ const {
 const { quitarDuplicadosVideo } = await import("./duplicadosVideo.ts");
 const { ordenarPartidos } = await import("./ordenPartidos.ts");
 const { incluido, FILTRO_TODO } = await import("./filtroTotales.ts");
-const { COMPETICIONES, opcionesCompeticion } = await import("./competiciones.ts");
+const { COMPETICIONES, opcionesCompeticion, listaCompeticiones, esEliminatoria } = await import("./competiciones.ts");
 
 let fallos = 0;
 function ok(cond: boolean, msg: string) {
@@ -149,6 +149,13 @@ console.log("── Competiciones: una sola lista ──");
   ok(COMPETICIONES.includes("AMISTOSO" as any) && COMPETICIONES.includes("LIGA" as any), "lleva LIGA y AMISTOSO");
   ok(opcionesCompeticion("LIGA").length === COMPETICIONES.length, "una conocida no añade nada");
   ok(opcionesCompeticion("TORNEO_RARO").at(-1) === "TORNEO_RARO", "una desconocida (importada) se conserva en el desplegable");
+  // 7/12/2026: un club dado de alta lleva las suyas; sin ellas, la lista de siempre
+  const club = { LIGA: "Tercera - Grupo 7", COPA_FEDERACION: "Copa Federación", AMISTOSO: "Amistoso" };
+  ok(listaCompeticiones().join() === COMPETICIONES.join(), "sin lista propia, la de siempre y en su orden");
+  ok(listaCompeticiones(club).join() === "LIGA,COPA_FEDERACION,AMISTOSO", "con lista propia, solo las suyas");
+  ok(opcionesCompeticion("COPA_REY", club).join() === "LIGA,COPA_FEDERACION,AMISTOSO,COPA_REY", "y la de un partido importado se conserva");
+  ok(["COPA_FEDERACION", "SUPERCOPA_X", "PLAYOFF", "LEAGUE_CUP"].every(esEliminatoria), "copas y playoffs: prórroga y tanda");
+  ok(!["LIGA", "AMISTOSO", "TORNEO_X", "COPACABANA"].some(esEliminatoria), "lo demás, como la liga");
   const leer = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
   for (const f of ["../app/nuevo/page.tsx", "../components/NuevoPartidoNuevo.tsx", "../components/EditarCabecera.tsx"]) {
     const src = leer(f);

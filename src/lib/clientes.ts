@@ -29,6 +29,7 @@
 import { ROSTER_DEMO, type Jugador } from "@/lib/roster";
 import { estadoDe, leerGuardada, leerSobre, type EstadoPlantilla, type PlantillaGuardada } from "@/lib/plantillaCifrada";
 import type { ParColor } from "@/lib/tema";
+import type { CompeticionesClub } from "@/lib/competiciones";
 
 export type IdiomaId = "es" | "en" | "it";
 
@@ -92,6 +93,10 @@ export interface ConfigCliente {
    *  filial → Inter, y el Inter con permiso): desde el 25/11/2026, la demo y el
    *  Inter (decisión de Arkaitz); filial y juvenil, desde el 3/12/2026. */
   servidor: boolean;
+  /** Opcional: las competiciones de ESTE club (código → nombre), en el orden
+   *  en que se eligen. Sin esta línea, la lista de siempre (la del Inter). La
+   *  pone el alta de clubes. Ver lib/competiciones.ts. */
+  competiciones?: CompeticionesClub;
 }
 
 /** Dónde vive el servidor de partidos (el mismo para todos los clubes: cada

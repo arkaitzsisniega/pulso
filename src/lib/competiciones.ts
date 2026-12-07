@@ -12,11 +12,27 @@ export const COMPETICIONES = [
   "LIGA", "COPA_REY", "COPA_ESPANA", "COPA_MUNDO", "COPA_MADRID", "AMISTOSO", "PLAYOFF", "SUPERCOPA",
 ] as const;
 
+/** Las competiciones propias de un club (7/12/2026): código → nombre que se ve.
+ *  El código es lo que se guarda en el partido; la liga del club es siempre LIGA. */
+export type CompeticionesClub = Record<string, string>;
+
+/** La lista que se elige: la del club si tiene la suya; si no, la de siempre. */
+export function listaCompeticiones(club?: CompeticionesClub): string[] {
+  return club ? Object.keys(club) : [...COMPETICIONES];
+}
+
+/** ¿Se juega a eliminatoria (prórroga y tanda)? Para los códigos que no tienen
+ *  preset: copas, supercopas y playoffs, sí; lo demás, como la liga. Es solo el
+ *  valor de salida: en la pantalla se cambia. */
+export function esEliminatoria(codigo: string): boolean {
+  return /^(COPA|SUPERCOPA|PLAY_?OFF|CUP|SUPERCUP|COPPA|SUPERCOPPA)(_|$)|_(CUP|PLAY_?OFFS?)$/.test(codigo);
+}
+
 /** Las opciones del desplegable para un partido YA guardado: la lista de
  *  siempre y, si el partido trae otra (importado, de una versión vieja), esa
  *  también, para que el desplegable no la cambie sin que nadie la toque. */
-export function opcionesCompeticion(actual: string | undefined | null): string[] {
-  const lista: string[] = [...COMPETICIONES];
+export function opcionesCompeticion(actual: string | undefined | null, club?: CompeticionesClub): string[] {
+  const lista = listaCompeticiones(club);
   const a = String(actual ?? "").trim();
   if (a && !lista.includes(a)) lista.push(a);
   return lista;

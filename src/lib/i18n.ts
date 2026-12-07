@@ -2318,6 +2318,7 @@ export function nombreCompeticion(codigo: string): string {
 }
 
 export function labelCompeticionCorta(codigo: string): string {
+  if (CLIENTE.competiciones?.[codigo]) return CLIENTE.competiciones[codigo];
   if (!CLIENTE.demo) return codigo;
   return texto(`compc_${codigo}`) ?? codigo;
 }
@@ -2329,6 +2330,7 @@ export function labelCompeticionCorta(codigo: string): string {
  * se le pase. Las CLAVES de competición no se tocan.
  */
 export function labelCompeticion(codigo: string, labelES: string): string {
+  if (CLIENTE.competiciones?.[codigo]) return CLIENTE.competiciones[codigo];
   if (!CATALOGO[`comp_${codigo}`]) return labelES;
   return texto(`comp_${codigo}`) ?? labelES;
 }

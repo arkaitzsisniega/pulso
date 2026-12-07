@@ -4,7 +4,8 @@
  * para offline + recuperación tras cierre accidental de la pestaña.
  */
 import Dexie, { type Table } from "dexie";
-import { CLIENTE_ID } from "@/lib/clientes";
+import { CLIENTE, CLIENTE_ID } from "@/lib/clientes";
+import { esEliminatoria } from "@/lib/competiciones";
 import type { FichaSubida } from "@/lib/colaSubida";
 
 export type ParteId = "1T" | "2T" | "PR1" | "PR2";
@@ -90,6 +91,11 @@ export const PRESETS_COMPETICION: Record<string, { duraciones: Record<ParteId, n
   PLAYOFF:     { duraciones: { "1T": 1200, "2T": 1200, PR1: 300, PR2: 300 }, permiteTanda: true,  label: "Playoff (2×20' + 2×5' + tanda)" },
   SUPERCOPA:   { duraciones: { "1T": 1200, "2T": 1200, PR1: 300, PR2: 300 }, permiteTanda: true,  label: "Supercopa (2×20' + 2×5' + tanda)" },
 };
+// Las propias del club que no estén arriba, con el de la liga o el de las copas.
+for (const [codigo, label] of Object.entries(CLIENTE.competiciones ?? {})) {
+  const base = PRESETS_COMPETICION[esEliminatoria(codigo) ? "COPA_REY" : "LIGA"];
+  PRESETS_COMPETICION[codigo] ??= { ...base, duraciones: { ...base.duraciones }, label };
+}
 
 export interface TiempoJugador {
   /** Nombre canónico */
