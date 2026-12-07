@@ -1,4 +1,4 @@
 :HL["/pulso/crono-filial/_next/static/chunks/0rhca8fqda72f.css","style"]
 :HL["/pulso/crono-filial/_next/static/chunks/0a_~swtn4jcwe.css","style"]
 :HL["/pulso/crono-filial/escudos/inter-verde.png","image"]
-0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"/_not-found","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"DtFlytc-rOgBeJcC77OUA"}
+0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"/_not-found","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"Ky0ZPRsUoC8XIbqYMyX2a"}
