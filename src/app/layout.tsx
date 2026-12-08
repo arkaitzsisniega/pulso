@@ -86,7 +86,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1B5E20",
+  // Inter, filial y juvenil, el verde de siempre; los demás, su color.
+  themeColor: ["inter", "filial", "juvenil"].includes(CLIENTE.id) ? "#1B5E20" : CLIENTE.colorPropio.sol,
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
