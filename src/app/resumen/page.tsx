@@ -800,7 +800,7 @@ export default function ResumenPage() {
                             {labelParte(ev.parte)} {formatMMSS(ev.segundosParte || 0)}
                           </span>
                           <span className={`text-base font-bold ${esInter ? "text-green-300" : "text-red-300"}`}>
-                            {esInter ? (CLIENTE.demo ? CLIENTE.nombreCorto : "INTER") : cfg.rival}
+                            {esInter ? CLIENTE.nombreCorto : cfg.rival}
                           </span>
                           {marcadorPostGol && (
                             <span className="text-base text-zinc-300 tabular-nums">
@@ -860,7 +860,7 @@ export default function ResumenPage() {
                   <div key={ti.id} className="flex items-center gap-2">
                     <span className="text-zinc-500 w-6">#{ti.orden}</span>
                     <span className={ti.equipo === "INTER" ? "text-emerald-400" : "text-red-400"}>
-                      {ti.equipo === "INTER" ? (CLIENTE.demo ? CLIENTE.nombreCorto : "INTER") : cfg.rival}
+                      {ti.equipo === "INTER" ? CLIENTE.nombreCorto : cfg.rival}
                     </span>
                     <span className="font-bold flex-1">{ti.tirador || "—"}</span>
                     <span className={ti.resultado === "GOL" ? "text-green-400 font-bold" : "text-yellow-400"}>

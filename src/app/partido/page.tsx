@@ -881,7 +881,7 @@ export default function PartidoPage() {
               el banquillo (pedido del 22/8, en pleno partido). El tamaño va en
               ESTE span, no en el contenedor, para no tocar amarillas ni TM. */}
           <span className="text-2xl font-bold">
-            <span className="text-emerald-400">{CLIENTE.demo ? CLIENTE.nombreCorto[0] : "I"}</span> {ic(t("part_faltas"))}{" "}
+            <span className="text-emerald-400">{CLIENTE.nombreCorto[0]}</span> {ic(t("part_faltas"))}{" "}
             <strong className={sFalt.inter >= 5 ? "text-red-400" : ""}>{sFalt.inter}</strong>
             <span className="text-zinc-600 mx-1">/</span>
             <span className="text-red-400">{ic(t("part_rival_letra"))}</span> {ic(t("part_faltas"))}{" "}
@@ -2432,7 +2432,7 @@ function ModalTM(props: {
           className={`py-6 rounded text-xl font-bold ${
             interUsado ? "bg-zinc-800 opacity-40 cursor-not-allowed"
                        : "bg-emerald-700 hover:bg-emerald-600"}`}>
-          {CLIENTE.demo ? CLIENTE.nombreCorto : "INTER"}{interUsado ? t("mtm_usado") : ""}
+          {CLIENTE.nombreCorto}{interUsado ? t("mtm_usado") : ""}
         </button>
         <button disabled={rivalUsado}
           onClick={() => { if (!rivalUsado) props.onConfirmar("RIVAL"); }}
@@ -3570,7 +3570,7 @@ function ModalTanda(props: {
               <span>
                 <span className="text-zinc-500 text-xs">#{ti.orden}</span>{" "}
                 <span className={ti.equipo === "INTER" ? "text-emerald-400" : "text-red-400"}>
-                  {ti.equipo === "INTER" ? (CLIENTE.demo ? CLIENTE.nombreCorto : "INTER") : props.rivalNombre}
+                  {ti.equipo === "INTER" ? CLIENTE.nombreCorto : props.rivalNombre}
                 </span>
                 {" · "}
                 <span className="font-bold">{ti.tirador || "—"}</span>
@@ -3597,7 +3597,7 @@ function ModalTanda(props: {
           <div className="grid grid-cols-2 gap-2">
             <button onClick={() => setEquipo("INTER")}
               className={`py-3 rounded font-bold ${equipo === "INTER" ? "bg-emerald-700" : "bg-zinc-800"}`}>
-              {CLIENTE.demo ? CLIENTE.nombreCorto : "INTER"}</button>
+              {CLIENTE.nombreCorto}</button>
             <button onClick={() => setEquipo("RIVAL")}
               className={`py-3 rounded font-bold ${equipo === "RIVAL" ? "bg-red-700" : "bg-zinc-800"}`}>
               {props.rivalNombre}</button>
