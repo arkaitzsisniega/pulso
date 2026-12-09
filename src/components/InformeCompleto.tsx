@@ -20,7 +20,7 @@
 import Link from "next/link";
 import React, { useEffect } from "react";
 import { usePartido } from "@/lib/store";
-import { CLIENTE, ROSTER } from "@/lib/clientes";
+import { CLIENTE, ES_DEL_INTER, ROSTER } from "@/lib/clientes";
 import { idiomaActivo, labelCompeticion, t, useIdioma } from "@/lib/i18n";
 import { MARCA_INFORME } from "@/lib/marca";
 import { PantallaVacia, PantallaCargando, SALIDA_INICIO, SALIDA_NUEVO } from "@/components/PantallaVacia";
@@ -1881,8 +1881,8 @@ export default function InformeCompleto(props: { nuevo?: boolean }) {
         <Tanda inf={inf} />
         <TiemposMuertos inf={inf} />
         <p className="ic-pie">
-          {t("ic_pie", { fecha: generado })}<br />
-          {t("ic_pie_origen")}
+          {t("ic_pie", { fecha: generado })}
+          {ES_DEL_INTER && <><br />{t("ic_pie_origen")}</>}
         </p>
       </div>
     </main>

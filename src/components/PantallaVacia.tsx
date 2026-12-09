@@ -18,7 +18,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
-import { CLIENTE } from "@/lib/clientes";
+import { CLIENTE, ES_DEL_INTER } from "@/lib/clientes";
 import { variablesEquipos } from "@/lib/tema";
 import { useModoSol, setModoSol } from "@/lib/aspecto";
 import { Ico, sinEmojis } from "@/components/DirectoNuevo";
@@ -158,7 +158,7 @@ export function PantallaClave(props: {
             {!props.comprobando && <Ico.flechaDer />}
           </button>
         </form>
-        <p className="pz-clave-olvido">{t("login_olvidada")}</p>
+        <p className="pz-clave-olvido">{t(ES_DEL_INTER ? "login_olvidada" : "login_olvidada_club")}</p>
       </div>
       {props.extra}
       <p className="pz-vac-pie">

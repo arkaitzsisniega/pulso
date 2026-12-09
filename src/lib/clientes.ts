@@ -264,6 +264,11 @@ export function nombreClub(id: string): string {
 /** Configuración del cliente activo. Fallback a Inter si el id no existe. */
 export const CLIENTE: ConfigCliente = CLIENTES[_ID] ?? CLIENTES.inter;
 
+/** ¿Es el crono del Inter, del filial o del juvenil? Solo ellos nombran a
+ *  Arkaitz («pregúntale a Arkaitz», autoría del informe). Los demás clubes, la
+ *  demo incluida, no enseñan su nombre (decisión suya, 9/12/2026). */
+export const ES_DEL_INTER: boolean = ["inter", "filial", "juvenil"].includes(CLIENTE.id);
+
 /** ¿Sube este crono los partidos al servidor? Lo dice `servidor` del club.
  *  NEXT_PUBLIC_SERVIDOR=1 lo enciende en un build de PRUEBA (local) sin tocar
  *  la tabla; el workflow de publicar no la pone nunca. */

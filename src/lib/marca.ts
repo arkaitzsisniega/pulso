@@ -16,7 +16,7 @@
  */
 import { elegirRival, seDistinguen, type ParColor } from "./tema";
 import { rutaEscudo } from "./escudo";
-import { CLIENTE } from "@/lib/clientes";
+import { CLIENTE, ES_DEL_INTER } from "@/lib/clientes";
 
 export interface MarcaInforme {
   /** Sale arriba, en pequeño, encima del marcador. */
@@ -66,7 +66,8 @@ export function marcaPulso(base: string): MarcaInforme {
     // Sin dominio en el pie hasta que exista de verdad: una dirección inventada
     // en un documento que se manda a un club se descubre al primer clic.
     pie: PIE,
-    origen: ORIGEN,
+    // Solo en los cronos del Inter (decisión de Arkaitz, 9/12/2026): los demás clubes no llevan su nombre.
+    origen: ES_DEL_INTER ? ORIGEN : "",
   };
 }
 

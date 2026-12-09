@@ -488,6 +488,12 @@ export const CATALOGO: Record<string, Entrada> = {
     en: "If you forgot it, ask Arkaitz.",
     it: "Se l'hai dimenticata, chiedi ad Arkaitz.",
   },
+  // Para los clubes que NO son el Inter (9/12/2026): sin nombre propio.
+  login_olvidada_club: {
+    es: "Si la has olvidado, pregúntale al administrador de tu club.",
+    en: "If you forgot it, ask your club's administrator.",
+    it: "Se l'hai dimenticata, chiedi all'amministratore del tuo club.",
+  },
   // Plantilla cifrada (25/11/2026): el aparato ya estaba dentro, pero esta
   // versión trae la plantilla cifrada y hay que abrirla una vez.
   plant_titulo: { es: "Una sola vez: escribe la contraseña", en: "Just once: enter the password", it: "Una sola volta: inserisci la password" },

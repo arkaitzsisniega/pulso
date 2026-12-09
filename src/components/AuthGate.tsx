@@ -27,7 +27,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { t, useIdioma } from "@/lib/i18n";
 import {
-  CLIENTE, CLIENTE_ID, PASS_HASHES_CLIENTE, SOBRE_PLANTILLA,
+  CLIENTE, CLIENTE_ID, ES_DEL_INTER, PASS_HASHES_CLIENTE, SOBRE_PLANTILLA,
   estadoPlantilla, instalarPlantilla,
 } from "@/lib/clientes";
 import { abrirSobre, guardarPlantilla, plantillaDeUnPartido, type EstadoPlantilla } from "@/lib/plantillaCifrada";
@@ -274,7 +274,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             <p className="text-sm text-zinc-400 mt-2">{t("plant_explica")}</p>
           </div>
           <FormContrasena alAcertar={alAcertar} boton={t("plant_cargar")} />
-          <p className="text-xs text-zinc-600 text-center mt-6">{t("login_olvidada")}</p>
+          <p className="text-xs text-zinc-600 text-center mt-6">{t(ES_DEL_INTER ? "login_olvidada" : "login_olvidada_club")}</p>
         </div>
         {enCurso && (
           <div className="bg-zinc-900 border border-amber-700 rounded-2xl p-6 w-full max-w-md text-center">
@@ -312,7 +312,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         </div>
         <FormContrasena alAcertar={alAcertar} boton={t("login_entrar")} />
         <p className="text-xs text-zinc-600 text-center mt-6">
-          {t("login_olvidada")}
+          {t(ES_DEL_INTER ? "login_olvidada" : "login_olvidada_club")}
         </p>
       </div>
     </div>
