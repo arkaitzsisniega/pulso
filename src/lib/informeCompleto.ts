@@ -30,6 +30,7 @@ import type { ContadoresJugador, Evento, Flecha, ParteId, Partido } from "./db";
 import { accionDeLanzamiento, esLanzamiento } from "./lanzamientos";
 import { flechaSuficiente, zonasDeFlecha } from "./geometriaCampo";
 import { partidoDeParte } from "./porParte";
+import { finDeParte } from "./finParte";
 
 export const PARTES_INFORME: ParteId[] = ["1T", "2T", "PR1", "PR2"];
 const ORDEN_PARTE: Record<string, number> = { "1T": 0, "2T": 1, PR1: 2, PR2: 3 };
@@ -408,17 +409,6 @@ export interface Segmento { parte: ParteId; ini: number; fin: number; enPista: S
 export interface Reconstruccion {
   intervalos: Record<string, Record<string, [number, number][]>>;
   segmentos: Segmento[];
-}
-
-function ultimoSegundo(eventos: Evento[], parte: string): number {
-  let m = 0;
-  for (const e of eventos) if (e.parte === parte) m = Math.max(m, n(e.segundosParte));
-  return m;
-}
-
-function finDeParte(p: Partido, parte: string): number {
-  const d = n((p.config?.duracionParte as Record<string, number> | undefined)?.[parte]);
-  return d > 0 ? d : ultimoSegundo(p.eventos ?? [], parte);
 }
 
 /** Minuto de inicio de cada parte, para el minuto absoluto (`_offsets_parte`). */
@@ -992,8 +982,10 @@ export function construirInformeCompleto(
     const jugada = eventos.some((e) => e.parte === pt);
     if ((pt === "PR1" || pt === "PR2") && !jugada) continue;
     if (!jugada && pt === "2T" && maxSale(pt) === 0 && !finDeParte(p, pt)) continue;
-    const minimo = pt === "1T" || pt === "2T" ? 1200 : 0;
-    const dur = Math.max(minimo, maxSale(pt), finDeParte(p, pt));
+    const fin = finDeParte(p, pt);
+    // Mínimo de 20' solo si no consta un cierre anticipado (finParte.ts).
+    const minimo = pt === "1T" || pt === "2T" ? Math.min(1200, fin || 1200) : 0;
+    const dur = Math.max(minimo, maxSale(pt), fin);
     partesCrono.push({ parte: pt, inicio: acum, dur });
     acum += dur;
   }

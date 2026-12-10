@@ -66,6 +66,7 @@
  * Sin React ni Dexie:
  *   node --experimental-strip-types src/lib/situacionesNumericas.test.ts
  */
+import { finDeParte } from "./finParte";
 import type { Evento, ParteId, Partido } from "./db";
 import { esLanzamiento } from "./lanzamientos";
 import { offsetsDeParte, reconstruirPista } from "./informeCompleto";
@@ -129,14 +130,6 @@ function n(v: unknown): number {
 }
 function up(v: unknown): string {
   return String(v ?? "").trim().toUpperCase();
-}
-
-function finDeParte(p: Partido, parte: string): number {
-  const d = n((p.config?.duracionParte as Record<string, number> | undefined)?.[parte]);
-  if (d > 0) return d;
-  let m = 0;
-  for (const e of p.eventos ?? []) if (e.parte === parte) m = Math.max(m, n(e.segundosParte));
-  return m;
 }
 
 /** Junta tramos que se tocan o se pisan y quita los de duración cero. */
