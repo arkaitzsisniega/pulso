@@ -18,7 +18,7 @@ import { etiquetaAccionInd } from "@/lib/acciones";
 import { zonasDeFlecha } from "@/lib/geometriaCampo";
 import { golNuestroCerca, pasesGolCerca } from "@/lib/paseGol";
 import { camposFlechaAsistencia, pideFlechaAsistencia } from "@/lib/asistencia";
-import { esAccionLanzamiento, tipoLanzamientoDeAccion, type TipoLanzamiento } from "@/lib/lanzamientos";
+import { esAccionLanzamiento, tipoLanzamientoDeAccion, esLanzamiento, type TipoLanzamiento } from "@/lib/lanzamientos";
 import { useAspecto, useModoSol, setModoSol } from "@/lib/aspecto";
 import { PantallaVacia, PantallaCargando, SALIDA_INICIO, SALIDA_NUEVO } from "@/components/PantallaVacia";
 import { huecoFlotante, MARGEN_CAPA } from "@/lib/huecoFlotante";
@@ -238,11 +238,17 @@ export default function PartidoPage() {
     _offsetParte(ev.parte) + (ev.segundosPartido ?? ev.segundosParte ?? 0);
   const _tActualParaCronos =
     _offsetParte(partido.cronometro.parteActual) + segundosPartidoTotal();
+  // Un gol que libera al expulsado puede ser un «gol» normal o un penalti /
+  // 10 m / FSB marcado (13/12/2026: tras un gol de penalti del rival el
+  // contador seguía y no dejaba meter al 5º). Si el lanzamiento lleva golId
+  // ya hay un «gol» enlazado y no se cuenta dos veces.
+  const esGolQueLibera = (e: any): boolean =>
+    e.tipo === "gol" || (esLanzamiento(e) && e.resultado === "GOL" && !e.golId);
   const cronosInferioridad = useMemo(() => {
     const evs = partido.eventos as any[];
     const rojas = evs.filter((e) => e.tipo === "roja" && e.equipo === "INTER" && e.jugador !== "#CT")
                      .map((e) => ({ ...e, segundosPartido: _tAbs(e) }));
-    const goles = evs.filter((e) => e.tipo === "gol" && e.equipo === "RIVAL")
+    const goles = evs.filter((e) => esGolQueLibera(e) && e.equipo === "RIVAL")
                      .map((e) => ({ ...e, segundosPartido: _tAbs(e) }));
     return calcularCronosActivos(rojas, goles, _tActualParaCronos);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,7 +258,7 @@ export default function PartidoPage() {
     const evs = partido.eventos as any[];
     const rojas = evs.filter((e) => e.tipo === "roja" && e.equipo === "RIVAL" && e.jugador !== "#CT")
                      .map((e) => ({ ...e, segundosPartido: _tAbs(e) }));
-    const goles = evs.filter((e) => e.tipo === "gol" && e.equipo === "INTER")
+    const goles = evs.filter((e) => esGolQueLibera(e) && e.equipo === "INTER")
                      .map((e) => ({ ...e, segundosPartido: _tAbs(e) }));
     return calcularCronosActivos(rojas, goles, _tActualParaCronos);
     // eslint-disable-next-line react-hooks/exhaustive-deps

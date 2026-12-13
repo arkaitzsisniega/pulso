@@ -471,12 +471,15 @@ export function BanquilloNuevo(props: { fichas: FichaBanquillo[]; columnas: numb
               style={{ ["--c" as string]: c } as React.CSSProperties}
               disabled={f.expulsado}
               onClick={() => { if (!f.expulsado) props.onTocar(f.nombre); }}>
+              {/* El nombre va en su PROPIA fila, a todo el ancho (13/12/2026:
+                  con 8 en el banquillo el tiempo grande de la derecha se comía
+                  el sitio y solo se veía «J…»). */}
+              <div className="n">
+                {f.dorsal && <span className="pz-dorsal">{f.dorsal}</span>}
+                <span className="txt">{f.nombre}</span>
+                <Tarjetas amarillas={f.amarillas} expulsado={f.expulsado} />
+              </div>
               <div style={{ minWidth: 0 }}>
-                <div className="n">
-                  {f.dorsal && <span className="pz-dorsal">{f.dorsal}</span>}
-                  <span className="txt">{f.nombre}</span>
-                  <Tarjetas amarillas={f.amarillas} expulsado={f.expulsado} />
-                </div>
                 {f.expulsado ? (
                   <div className="sub" style={{ color: "var(--roja)", fontWeight: 800 }}>{t("part_expulsado")}</div>
                 ) : (

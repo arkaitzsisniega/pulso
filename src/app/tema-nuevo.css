@@ -289,12 +289,13 @@
 .pz-tb .n {
   font: 700 clamp(15px, 2.2vh, 18px)/1 var(--f-num); text-transform: uppercase; letter-spacing: .03em;
   display: flex; gap: 6px; align-items: center; min-width: 0;
+  grid-column: 1 / -1; /* fila propia: el nombre no compite con el tiempo */
 }
 .pz-tb .n span.txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pz-tb .n .pz-dorsal { height: 20px; min-width: 24px; font-size: 13px; }
 .pz-tb .n .pz-tarjeta { width: 11px; height: 15px; }
 .pz-tb .n .pz-tarjetas { font-size: 15px; margin-left: 0; }
-.pz-tb .sub { font: 600 13px/1 var(--f-num); color: var(--texto-3); margin-top: 5px; font-variant-numeric: tabular-nums; }
+.pz-tb .sub { font: 600 13px/1 var(--f-num); color: var(--texto-3); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .pz-tb .sub b { color: var(--texto-2); }
 .pz-tb .sent { font: 800 clamp(22px, 3.8vh, 30px)/1 var(--f-num); text-align: right; font-variant-numeric: tabular-nums; }
 .pz-tb .sent small { display: block; font: 600 10px/1 var(--f-txt); color: var(--texto-3); letter-spacing: .08em; text-transform: uppercase; margin-top: 3px; }
