@@ -301,11 +301,11 @@ export type IdiomaCuando = "es" | "en" | "it";
  *  aquí y no en i18n.ts para que este fichero siga sin React (el test). */
 const TXT_CUANDO: Record<IdiomaCuando, Record<string, string>> = {
   es: { primera: "1.ª vez", falta: "a falta de {t} ({p})", "2min": "los 2:00 enteros",
-        gol: "gol a los {t}", final: "acabó el partido a los {t}", etiqueta: "Cuándo" },
+        gol: "gol a los {t}", final: "acabó el partido a los {t}", etiqueta: "Cuándo", su: "su " },
   en: { primera: "1st time", falta: "{t} left ({p})", "2min": "full 2:00",
-        gol: "goal after {t}", final: "match ended after {t}", etiqueta: "When" },
+        gol: "goal after {t}", final: "match ended after {t}", etiqueta: "When", su: "their " },
   it: { primera: "1ª volta", falta: "a {t} dalla fine ({p})", "2min": "2:00 interi",
-        gol: "gol dopo {t}", final: "fine partita dopo {t}", etiqueta: "Quando" },
+        gol: "gol dopo {t}", final: "fine partita dopo {t}", etiqueta: "Quando", su: "il loro " },
 };
 
 /** La parte entre paréntesis, en el idioma del informe (30/11/2026: en inglés
@@ -335,6 +335,9 @@ export function textoCuando(clave: string, momentos: Momento[] | undefined,
   return momentos.map((m) => {
     let quien = String(m.jugador ?? "").trim();
     if (quien && m.dorsal) quien = `${quien} (#${m.dorsal})`;
+    // El expulsado rival va por dorsal: «su #10», que «#10» suelto parece uno
+    // nuestro (Arkaitz, 17/12/2026). Igual que `texto_cuando` del club.
+    if (clave === "expulsion_rival" && quien.startsWith("#") && quien.toUpperCase() !== "#CT") quien = T.su + quien;
     const como = m.fin === "2min" ? T["2min"]
       : (T[m.fin ?? ""] ?? "{t}").replace("{t}", minutosSituacion(m.dura ?? 0));
     return `${quien ? `${quien}: ` : ""}${cuando(m)}, ${como}`;
