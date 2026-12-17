@@ -234,6 +234,8 @@
 .pz-dato .barra { color: var(--texto-3); }
 .pz-aviso-falta { border-radius: 8px; padding: 6px 10px; font: 800 16px/1 var(--f-num); letter-spacing: .03em; color: #fff; text-transform: uppercase; }
 .pz-sol { width: 44px; min-height: 36px; height: 36px; padding: 0; }
+/* «Tiradores» (17/12): a la altura de la fila; con los 48 de .pz-btn se comía el banquillo. */
+.pz-tir { min-height: 36px; height: 36px; padding: 0 14px; font-size: 15px; }
 
 /* ── Bloques de jugadores ─────────────────────────────────────────────── */
 .pz-bloque { padding: 8px 10px 10px; display: flex; flex-direction: column; }

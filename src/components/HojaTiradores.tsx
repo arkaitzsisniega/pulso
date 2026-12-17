@@ -120,7 +120,7 @@ function BotonInterno({ partidoId, rival, fecha, flotante }: Props) {
     <>
       <button
         type="button"
-        className={flotante ? undefined : "pz-btn"}
+        className={flotante ? undefined : "pz-btn pz-tir"}
         style={{ ...(estilo ?? {}), ...(hay || todas === undefined ? {} : { opacity: 0.55 }) }}
         onClick={() => { void alPulsar(); }}
         title={hay ? "Hoja de tiradores del rival" : "No hay hoja de tiradores guardada"}
@@ -161,14 +161,38 @@ function Capa(p: {
       style={{
         position: "fixed", inset: 0, zIndex: 200, touchAction: "none",
         background: visible ? "#fff" : "transparent",
-        display: visible ? "flex" : "block", alignItems: "center", justifyContent: "center",
+        display: visible ? "flex" : "block", flexDirection: "column",
       }}>
+      {visible && (
+        // Franja propia arriba (17/12): la barra de hora del iPad y «Volver» ya no tapan la hoja ni su escudo.
+        <div style={{
+          flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
+          padding: "calc(env(safe-area-inset-top, 0px) + 6px) 16px 6px 20px",
+          background: "#0d4a37", color: "#fff",
+        }}>
+          <div style={{ fontSize: 20, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            Tiradores{p.viendo ? ` · ${p.viendo.rival}` : ""}
+          </div>
+          <button type="button" onClick={(e) => { e.stopPropagation(); e.preventDefault(); p.onVolver(); }}
+            aria-label="Volver al crono"
+            style={{
+              flex: "none", minWidth: 150, minHeight: 52, padding: "0 26px",
+              fontSize: 22, fontWeight: 700, borderRadius: 12, background: "#fff", color: "#0d4a37",
+              border: "none",
+            }}>
+            ← Volver
+          </button>
+        </div>
+      )}
       {p.viendo && url && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt={`Tiradores · ${p.viendo.rival}`} draggable={false}
-          style={{ width: "100%", height: "100%", objectFit: "contain", pointerEvents: "none" }} />
+        <div style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 6 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={`Tiradores · ${p.viendo.rival}`} draggable={false}
+            style={{ width: "100%", height: "100%", objectFit: "contain", pointerEvents: "none" }} />
+        </div>
       )}
       {p.lista && (
+        <div style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ width: "min(640px, 92%)", maxHeight: "86%", overflowY: "auto", color: "#111" }}>
           <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>¿De qué rival?</div>
           <div style={{ fontSize: 14, color: "#555", marginBottom: 12 }}>
@@ -185,19 +209,7 @@ function Capa(p: {
             </button>
           ))}
         </div>
-      )}
-      {visible && (
-        <button type="button" onClick={(e) => { e.stopPropagation(); e.preventDefault(); p.onVolver(); }}
-          aria-label="Volver al crono"
-          style={{
-            // Por debajo de la barra de hora/batería del iPad (17/12: arriba del todo la tapaba).
-            position: "absolute", top: "calc(env(safe-area-inset-top, 0px) + 44px)", right: 20,
-            minWidth: 150, minHeight: 64, padding: "0 28px",
-            fontSize: 24, fontWeight: 700, borderRadius: 14, background: "#0d4a37", color: "#fff",
-            border: "2px solid #0d4a37", boxShadow: "0 2px 6px rgba(0,0,0,.25)", zIndex: 1,
-          }}>
-          ← Volver
-        </button>
+        </div>
       )}
     </div>
   );
