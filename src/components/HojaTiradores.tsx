@@ -49,7 +49,9 @@ const parar = (e: SyntheticEvent) => { e.stopPropagation(); };
 const pararYAnular = (e: SyntheticEvent) => { e.stopPropagation(); e.preventDefault(); };
 const TOQUES = {
   onClick: pararYAnular, onPointerDown: parar, onPointerUp: parar, onMouseDown: parar,
-  onTouchStart: parar, onTouchEnd: pararYAnular, onContextMenu: pararYAnular,
+  // onTouchEnd SOLO para la propagación: con preventDefault, iPadOS no genera el
+  // «click» y los botones de dentro (las hojas, «Volver») no respondían (17/12).
+  onTouchStart: parar, onTouchEnd: parar, onContextMenu: pararYAnular,
 } as const;
 
 function BotonInterno({ partidoId, rival, fecha, flotante }: Props) {
@@ -188,9 +190,11 @@ function Capa(p: {
         <button type="button" onClick={(e) => { e.stopPropagation(); e.preventDefault(); p.onVolver(); }}
           aria-label="Volver al crono"
           style={{
-            position: "absolute", top: 14, right: 14, minWidth: 150, minHeight: 64, padding: "0 28px",
+            // Por debajo de la barra de hora/batería del iPad (17/12: arriba del todo la tapaba).
+            position: "absolute", top: "calc(env(safe-area-inset-top, 0px) + 44px)", right: 20,
+            minWidth: 150, minHeight: 64, padding: "0 28px",
             fontSize: 24, fontWeight: 700, borderRadius: 14, background: "#0d4a37", color: "#fff",
-            border: "3px solid #fff", boxShadow: "0 2px 10px rgba(0,0,0,.45)",
+            border: "2px solid #0d4a37", boxShadow: "0 2px 6px rgba(0,0,0,.25)", zIndex: 1,
           }}>
           ← Volver
         </button>
