@@ -166,7 +166,7 @@ ok(/useState<EstadoCapa>/.test(comp) && /setCapa\(/.test(comp), "abrir/cerrar es
 ok(/createPortal\(/.test(comp) && /position: "fixed", inset: 0/.test(comp), "la hoja es una capa encima (portal): el crono sigue montado");
 ok(/onClick: pararYAnular/.test(comp) && /e\.stopPropagation\(\)/.test(comp) && /preventDefault/.test(comp), "los toques de la capa se paran: no llegan al crono de debajo");
 ok(!/onClick=\{(onCerrar|p\.onVolver)\}\s*\n?\s*style=\{\{\s*position: "fixed"/.test(comp) && /Volver al crono/.test(comp) && /← Volver/.test(comp), "se cierra solo con el botón «Volver», no con un toque cualquiera");
-ok(/minHeight: 64/.test(comp) && /fontSize: 24/.test(comp), "el «Volver» es grande");
+ok(/minHeight: 52/.test(comp) && /fontSize: 22/.test(comp) && /safe-area-inset-top/.test(comp), "el «Volver» es grande y va en su franja, bajo la barra de hora");
 ok(/cerrarCapa\(capa, Date\.now\(\)\)/.test(comp) && /abrirCapa\(Date\.now\(\)\)/.test(comp), "usa el escudo de 400 ms al abrir y al cerrar");
 ok(/¿De qué rival\?/.test(comp) && /ordenadas\(todas/.test(comp), "sin coincidencia segura: lista para elegir, la más reciente arriba");
 ok(/EVENTO_HOJAS/.test(comp) && /visibilitychange/.test(comp) && /EVENTO_HOJAS/.test(sv), "se entera de las hojas bajadas al volver a la app");
