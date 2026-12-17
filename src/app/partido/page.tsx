@@ -1554,6 +1554,7 @@ export default function PartidoPage() {
         <ModalPenalti
           directo={directo}
           enPista={enPistaActivos}
+          convocados={cfg.convocados.filter((n) => !jugadoresExpulsados.has(n))}
           rivalNombre={cfg.rival}
           onCerrar={() => setModalPen(false)}
           onConfirmar={(ev) => { registrarEvento(ev as any); setModalPen(false); }}
@@ -2837,7 +2838,8 @@ function ModalDisparoRival(props: {
     if (!resultado || yaConfirmado.current) return;
     if (props.directo) return;  // en directo ya se guardó en el toque
     if (resultado === "PUERTA") {
-      if (zonaCampo && zonaPorteria && porteroNuestro) {
+      // Sin portero en pista (expulsado, PJ) se guarda igual: no se atasca (17/12/2026).
+      if (zonaCampo && zonaPorteria && (porteroNuestro || !porterosPista.length)) {
         // Pequeño delay para que el usuario VEA su última selección antes
         // de que el modal se cierre (sensación de "fluido" en vez de
         // "brusco").
@@ -2938,6 +2940,8 @@ function enMinusculaSalvoSigla(txt: string): string {
 function ModalPenalti(props: {
   directo: boolean;
   enPista: string[]; rivalNombre: string;
+  /** Convocados sin los expulsados: si no hay portero en pista (expulsado, PJ), se elige de aquí. */
+  convocados?: string[];
   onCerrar: () => void;
   onConfirmar: (ev: any) => void;
 }) {
@@ -2946,6 +2950,9 @@ function ModalPenalti(props: {
   const [equipo, setEquipo] = useState<"INTER" | "RIVAL" | null>(null);
   const [tirador, setTirador] = useState("");
   const [porteroNuestro, setPorteroNuestro] = useState("");
+  // 17/12/2026: con el portero expulsado (o PJ) no había ningún portero que tocar
+  // y la ventana se quedaba atascada en el paso 3. Ahora se puede seguir sin él.
+  const [sinPortero, setSinPortero] = useState(false);
   const [porteroRival, setPorteroRival] = useState("");
   const [resultado, setResultado] = useState<"GOL" | "PARADA" | "POSTE" | "FUERA" | null>(null);
 
@@ -2965,6 +2972,18 @@ function ModalPenalti(props: {
   const porterosPista = props.enPista.filter((n) =>
     ROSTER.find((j) => j.nombre === n)?.posicion === "PORTERO"
   );
+  // Primero el de pista; luego los demás porteros convocados (no expulsados).
+  // Sin ninguno en pista (expulsado, PJ) también quien esté jugando.
+  const opcionesPortero = Array.from(new Set([
+    ...porterosPista,
+    ...(props.convocados ?? []).filter((n) => ROSTER.find((j) => j.nombre === n)?.posicion === "PORTERO"),
+    ...(porterosPista.length ? [] : props.enPista),
+  ]));
+  // El de pista ya elegido al abrir: se pasa directo al resultado (17/12/2026).
+  useEffect(() => {
+    if (porterosPista[0]) setPorteroNuestro(porterosPista[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <ModalShell titulo={t("mp_titulo")} onCerrar={props.onCerrar}>
@@ -3006,15 +3025,22 @@ function ModalPenalti(props: {
       )}
 
       {equipo === "RIVAL" && (
-        <Paso n={3} titulo={t("mp_portero_nuestro")} activo={!porteroNuestro}>
-          <ChipsJugador opciones={porterosPista} seleccionado={porteroNuestro} onSelect={setPorteroNuestro} />
+        <Paso n={3} titulo={t("mp_portero_nuestro")} activo={!porteroNuestro && !sinPortero}>
+          <ChipsJugador opciones={opcionesPortero} seleccionado={porteroNuestro}
+            onSelect={(n) => { setPorteroNuestro(n); setSinPortero(false); }} />
+          {(
+            <button type="button" onClick={() => { setPorteroNuestro(""); setSinPortero(true); }}
+              className={`mt-2 w-full py-3 rounded font-bold ${sinPortero ? "bg-amber-700" : "bg-zinc-800"}`}>
+              Sin portero / seguir
+            </button>
+          )}
           <input className="w-full bg-zinc-800 rounded px-3 py-2 mt-2 text-sm"
             placeholder={t("mp_tirador_rival_ph")}
             value={tirador} onChange={(e) => setTirador(e.target.value.toUpperCase())} />
         </Paso>
       )}
 
-      {equipo && ((equipo === "INTER" && tirador) || (equipo === "RIVAL" && porteroNuestro)) && (
+      {equipo && ((equipo === "INTER" && tirador) || (equipo === "RIVAL" && (porteroNuestro || sinPortero))) && (
         <Paso n={4} titulo={t("mp_resultado")} activo={!resultado}>
           <div className="grid grid-cols-4 gap-2">
             {RESULTADOS.map((r) => (
