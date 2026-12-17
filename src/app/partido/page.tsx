@@ -546,6 +546,8 @@ export default function PartidoPage() {
         onTomado={recargar}
         onResumen={() => router.push("/resumen")} onInicio={() => router.push("/")} />
     )}
+    {/* «Solo mirar» deja inerte la barra de herramientas: el botón va suelto, fuera de ella. */}
+    {mirar.activo && <BotonTiradores flotante partidoId={cfg.partido_id} rival={cfg.rival} fecha={cfg.fecha} />}
     <div inert={mirar.activo || undefined} data-solo-mirar={mirar.activo ? "" : undefined}
       className={nuevo
         ? "pz h-[calc(100dvh-env(safe-area-inset-top,0px))] text-zinc-100 p-2 flex flex-col gap-1.5 overflow-y-auto"
@@ -825,7 +827,7 @@ export default function PartidoPage() {
           tmRival={sTM.rival}
           sol={modoSol}
           onSol={() => setModoSol(!modoSol)}
-          botonExtra={<BotonTiradores partidoId={cfg.partido_id} rival={cfg.rival} />}
+          botonExtra={mirar.activo ? undefined : <BotonTiradores partidoId={cfg.partido_id} rival={cfg.rival} fecha={cfg.fecha} />}
           extra={<>
             {sFalt.inter === 4 && <span className="pz-aviso-falta bg-amber-600">{ic(t("part_inter_4falta", { equipo: NOMBRE_CORTO_TC }))}</span>}
             {sFalt.inter === 5 && <span className="pz-aviso-falta bg-orange-600">{ic(t("part_inter_5falta", { equipo: NOMBRE_CORTO_TC }))}</span>}

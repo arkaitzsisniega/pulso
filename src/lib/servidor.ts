@@ -123,6 +123,8 @@ export async function subirAhora(): Promise<void> {
 // al volver la red y al volver a la app, no más de una vez cada 5 min) para
 // verla después en el pabellón sin cobertura. Nunca toca los partidos.
 
+/** Aviso a la pantalla de que las hojas guardadas han cambiado. */
+export const EVENTO_HOJAS = "pulso-hojas";
 export const ENTRE_HOJAS_MS = 5 * 60_000;
 let ultimaHojas = 0;
 let hojasEnMarcha: Promise<ResumenHojas | null> | null = null;
@@ -138,7 +140,11 @@ export function traerHojas(forzar = false): Promise<ResumenHojas | null> {
   if (!forzar && Date.now() - ultimaHojas < ENTRE_HOJAS_MS) return Promise.resolve(null);
   ultimaHojas = Date.now();
   hojasEnMarcha = sincronizarHojas({ fetch: (u, i) => fetch(u, i), sesion: { url: s.url, token: s.token }, almacen: almacenHojas })
-    .then((r) => { if (r.fallo === "sin_llave") perderSesion(); return r; })
+    .then((r) => {
+      if (r.fallo === "sin_llave" && estado.sesion?.token === s.token) perderSesion();
+      if (r.bajadas + r.borradas > 0 && typeof window !== "undefined") window.dispatchEvent(new Event(EVENTO_HOJAS));
+      return r;
+    })
     .catch((e) => { console.warn("[servidor] hojas", e); return null; })
     .finally(() => { hojasEnMarcha = null; });
   return hojasEnMarcha;

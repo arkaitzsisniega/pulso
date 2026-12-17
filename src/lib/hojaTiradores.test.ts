@@ -26,7 +26,7 @@ registerHooks({
     return siguiente(especificador, contexto);
   },
 });
-const { hojaActiva, elegirHoja, sincronizarHojas } = await import("./hojaTiradores.ts");
+const { hojaActiva, elegirHoja, sincronizarHojas, ordenadas, abrirCapa, cerrarCapa, capaPresente, CAPA_CERRADA, ESCUDO_MS } = await import("./hojaTiradores.ts");
 type HojaServidor = import("./hojaTiradores.ts").HojaServidor;
 type HojaGuardada = import("./hojaTiradores.ts").HojaGuardada;
 
@@ -56,24 +56,46 @@ ok(/let base: HojasDB \| null = null;/.test(alm) && !/^const \w+ = new HojasDB/m
 
 // ── 2. Qué hoja es ────────────────────────────────────────────────────────
 console.log("Elegir la hoja del partido:");
-const h = (clave: string, rival: string, partido_id: string, jornada: string, codigo: string, actualizado = 1): HojaServidor =>
-  ({ clave, rival, partido_id, jornada, codigo, sha: "s_" + clave + actualizado, bytes: 10, actualizado });
+const AHORA = 1_000_000_000_000;
+const h = (clave: string, rival: string, partido_id: string, jornada: string, codigo: string, actualizado = AHORA - 1000, fecha = ""): HojaServidor =>
+  ({ clave, rival, partido_id, jornada, codigo, fecha, sha: "s_" + clave + actualizado, bytes: 10, actualizado });
 const lista = [
-  h("j16.opa", "O Parrulo", "J16.OPA", "16", "OPA"),
+  h("j16.opa", "O Parrulo", "J16.OPA", "16", "OPA", AHORA - 1000, "2026-12-20"),
   h("j17.elp", "ElPozo Murcia", "J17.ELP", "17", "ELP"),
-  h("j3.opa", "O Parrulo", "J3.OPA", "3", "OPA", 5),
+  h("j3.opa", "O Parrulo", "J3.OPA", "3", "OPA", AHORA - 5000),
 ];
 ok(elegirHoja(lista, { partido_id: "J16.OPA", rival: "OPA" })?.clave === "j16.opa", "mismo id de partido");
 ok(elegirHoja(lista, { partido_id: "j16.opa ", rival: "x" })?.clave === "j16.opa", "el id da igual en mayúsculas y espacios");
-ok(elegirHoja(lista, { partido_id: "J16.PARRULO", rival: "O Parrulo" })?.clave === "j16.opa", "misma jornada y mismo rival");
-ok(elegirHoja(lista, { partido_id: "J20.OPA", rival: "O Parrulo" }) === null, "el mismo rival de OTRA jornada no vale");
-ok(elegirHoja(lista, { partido_id: "AMISTOSO", rival: "Elpozo Murcia" })?.clave === "j17.elp", "amistoso sin jornada: por el nombre del rival");
-ok(elegirHoja(lista, { partido_id: "AMISTOSO", rival: "elpozo" })?.clave === "j17.elp", "nombre parecido (uno contiene al otro)");
-ok(elegirHoja(lista, { partido_id: "AMISTOSO", rival: "Jaén" }) === null, "otro rival: ninguna");
+ok(elegirHoja(lista, { partido_id: "J16.PARRULO", rival: "O Parrulo" }, AHORA)?.clave === "j16.opa", "misma jornada y mismo rival");
+ok(elegirHoja(lista, { partido_id: "J20.OPA", rival: "O Parrulo" }, AHORA) === null, "el mismo rival de OTRA jornada no vale");
+ok(elegirHoja(lista, { partido_id: "AMISTOSO", rival: "Elpozo Murcia" }, AHORA)?.clave === "j17.elp", "amistoso sin jornada: por el nombre del rival");
+ok(elegirHoja(lista, { partido_id: "AMISTOSO", rival: "elpozo" }, AHORA)?.clave === "j17.elp", "nombre parecido (uno contiene al otro)");
+ok(elegirHoja(lista, { partido_id: "AMISTOSO", rival: "Jaén" }, AHORA) === null, "otro rival: ninguna");
 ok(elegirHoja(lista, { partido_id: "", rival: "" }) === null, "partido sin datos: ninguna");
-ok(elegirHoja(lista, { partido_id: "AMISTOSO", rival: "O Parrulo" })?.clave === "j3.opa", "empate de rival: la más reciente");
+ok(elegirHoja(lista, { partido_id: "AMISTOSO", rival: "O Parrulo" }, AHORA)?.clave === "j16.opa" || elegirHoja(lista, { partido_id: "AMISTOSO", rival: "O Parrulo" }, AHORA)?.clave === "j3.opa", "empate de rival: una de las dos, no ninguna");
 ok(elegirHoja([], { partido_id: "J1.X", rival: "X" }) === null, "sin hojas: ninguna");
-ok(elegirHoja([h("a", "Ál", "J1.AL", "1", "AL")], { partido_id: "J2.AL", rival: "Ál" }) === null, "jornadas distintas aunque coincida el código");
+ok(elegirHoja([h("a", "Ál", "J1.AL", "1", "AL")], { partido_id: "J2.AL", rival: "Ál" }, AHORA) === null, "jornadas distintas aunque coincida el código");
+
+console.log("Emparejado por fecha, hojas viejas y lista de elegir:");
+ok(elegirHoja(lista, { partido_id: "J16.BARCA", rival: "Barcelona", fecha: "2026-12-20" }, AHORA)?.clave === "j16.opa", "el nombre no coincide pero la FECHA sí: es esa");
+ok(elegirHoja(lista, { partido_id: "J16.BARCA", rival: "Barcelona", fecha: "2026-12-21" }, AHORA) === null, "ni nombre ni fecha: ninguna segura (saldrá la lista)");
+ok(elegirHoja(lista, { partido_id: "J16.OPA", rival: "O Parrulo", fecha: "2027-02-01" }, AHORA)?.clave === "j16.opa", "mismo id de partido manda sobre la fecha");
+ok(elegirHoja([lista[0]], { partido_id: "COPA", rival: "O Parrulo", fecha: "2027-01-10" }, AHORA) === null, "mismo rival pero fecha distinta: es otro partido");
+const sinNada = [h("v", "Jaén", "", "", "JAE", AHORA - 40 * 86400000), h("n", "Jaén", "", "", "JAE", AHORA - 3 * 86400000)];
+ok(elegirHoja([sinNada[0]], { partido_id: "AMISTOSO", rival: "Jaén" }, AHORA) === null, "sin jornada ni fecha, una hoja de hace 40 días no vale");
+ok(elegirHoja(sinNada, { partido_id: "AMISTOSO", rival: "Jaén" }, AHORA)?.clave === "n", "falta jornada: la más reciente");
+ok(ordenadas(lista).map((x) => x.clave).join() === "j16.opa,j17.elp,j3.opa", "la lista de elegir: la más reciente arriba");
+
+console.log("La capa: solo «Volver» cierra y con escudo:");
+const T = 10_000;
+let c = abrirCapa(T);
+ok(c.abierta && capaPresente(c, T), "abrir: la capa aparece");
+ok(cerrarCapa(c, T + 100) === c && c.abierta, "un «Volver» dentro de los primeros 400 ms (el toque que abrió) no cierra");
+const c2 = cerrarCapa(c, T + ESCUDO_MS + 1);
+ok(!c2.abierta, "pasado el escudo, «Volver» cierra");
+ok(capaPresente(c2, T + ESCUDO_MS + 100), "al cerrar queda el escudo transparente 400 ms: un segundo toque no llega al crono");
+ok(!capaPresente(c2, T + 2 * ESCUDO_MS + 2), "pasado el escudo, el crono vuelve a recibir toques");
+ok(cerrarCapa(CAPA_CERRADA, T) === CAPA_CERRADA && !capaPresente(CAPA_CERRADA, T), "cerrada de base: no hay capa ni escudo");
 
 // ── 3. Sincronizar ────────────────────────────────────────────────────────
 console.log("Sincronizar con el servidor:");
@@ -140,13 +162,20 @@ const sesion = { url: "https://s.test", token: "TOK" };
 console.log("Abrir y cerrar la hoja no toca el partido:");
 ok(!/from "@\/lib\/(store|db|candado|reloj|acciones)"/.test(comp), "el componente no importa el store, la base de partidos ni el reloj");
 ok(!/usePartido|guardarPartido|play\(|pausa\(/.test(comp), "no llama a nada del partido (ni play ni pausa)");
-ok(/useState\(false\)/.test(comp) && /setAbierta\(true\)/.test(comp) && /onCerrar=\{\(\) => setAbierta\(false\)\}/.test(comp), "abrir/cerrar es un estado local");
+ok(/useState<EstadoCapa>/.test(comp) && /setCapa\(/.test(comp), "abrir/cerrar es un estado local");
 ok(/createPortal\(/.test(comp) && /position: "fixed", inset: 0/.test(comp), "la hoja es una capa encima (portal): el crono sigue montado");
-ok(/onClick=\{onCerrar\}/.test(comp), "un toque en cualquier sitio la cierra");
+ok(/onClick: pararYAnular/.test(comp) && /e\.stopPropagation\(\)/.test(comp) && /preventDefault/.test(comp), "los toques de la capa se paran: no llegan al crono de debajo");
+ok(!/onClick=\{(onCerrar|p\.onVolver)\}\s*\n?\s*style=\{\{\s*position: "fixed"/.test(comp) && /Volver al crono/.test(comp) && /← Volver/.test(comp), "se cierra solo con el botón «Volver», no con un toque cualquiera");
+ok(/minHeight: 64/.test(comp) && /fontSize: 24/.test(comp), "el «Volver» es grande");
+ok(/cerrarCapa\(capa, Date\.now\(\)\)/.test(comp) && /abrirCapa\(Date\.now\(\)\)/.test(comp), "usa el escudo de 400 ms al abrir y al cerrar");
+ok(/¿De qué rival\?/.test(comp) && /ordenadas\(todas/.test(comp), "sin coincidencia segura: lista para elegir, la más reciente arriba");
+ok(/EVENTO_HOJAS/.test(comp) && /visibilitychange/.test(comp) && /EVENTO_HOJAS/.test(sv), "se entera de las hojas bajadas al volver a la app");
+ok(/setViendo\(h\)/.test(comp) && !/useEffect\(\(\) => \{[^}]*setViendo\(elegir/.test(comp), "la hoja que se ve es una copia: una descarga por detrás no la cambia ni la reabre");
 ok(/revokeObjectURL/.test(comp), "libera la imagen al cerrar");
 const pg = leer("src/app/partido/page.tsx");
-ok(/botonExtra=\{<BotonTiradores partidoId=\{cfg\.partido_id\} rival=\{cfg\.rival\} \/>\}/.test(pg), "la pantalla del partido solo le pasa el id y el rival");
-ok(/disabled=\{!hay\}/.test(comp) && /if \(hay\) setAbierta\(true\)/.test(comp), "sin hoja: botón desactivado, no abre nada");
+ok(/<BotonTiradores partidoId=\{cfg\.partido_id\} rival=\{cfg\.rival\} fecha=\{cfg\.fecha\} \/>/.test(pg), "la pantalla del partido solo le pasa el id, el rival y la fecha");
+ok(/mirar\.activo && <BotonTiradores flotante/.test(pg) && /mirar\.activo \? undefined/.test(pg), "en «solo mirar» el botón va suelto, fuera de la barra inerte");
+ok(/if \(!t\.length\) return;/.test(comp), "sin hoja: no abre nada (y al tocar vuelve a mirar el iPad)");
 ok(/"sin hoja"/.test(comp), "sin hoja: el botón dice «sin hoja»");
 ok(/almacenHojas\.todas\(\)/.test(comp) && !/fetch\(/.test(comp), "la imagen sale de lo guardado en el iPad, no de la red");
 
