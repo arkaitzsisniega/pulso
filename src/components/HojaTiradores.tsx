@@ -130,7 +130,7 @@ function BotonInterno({ partidoId, rival, fecha, flotante }: Props) {
       {presente && typeof document !== "undefined" && createPortal(
         <Capa
           viendo={capa.abierta ? viendo : null}
-          lista={capa.abierta && lista ? ordenadas(todas ?? []) : null}
+          lista={capa.abierta && lista ? alfabetico(ordenadas(todas ?? [])) : null}
           rival={rival}
           onElegir={abrir}
           onVolver={volver}
@@ -139,6 +139,18 @@ function BotonInterno({ partidoId, rival, fecha, flotante }: Props) {
       )}
     </>
   );
+}
+
+/** Una por rival (la más reciente, que llega primero) y por orden alfabético. */
+function alfabetico<T extends { rival?: string; codigo?: string; clave: string }>(hs: T[]): T[] {
+  const vistos = new Set<string>();
+  const unicas = hs.filter((h) => {
+    const k = (h.rival || h.codigo || h.clave).toLowerCase();
+    if (vistos.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
+  return unicas.sort((a, b) => (a.rival || a.codigo || a.clave).localeCompare(b.rival || b.codigo || b.clave, "es"));
 }
 
 function Capa(p: {
@@ -192,23 +204,22 @@ function Capa(p: {
         </div>
       )}
       {p.lista && (
-        <div style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ width: "min(640px, 92%)", maxHeight: "86%", overflowY: "auto", color: "#111" }}>
-          <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>¿De qué rival?</div>
-          <div style={{ fontSize: 14, color: "#555", marginBottom: 12 }}>
-            No encuentro la hoja de «{p.rival}». Elige una de las guardadas:
+        // 17/12/2026 (Arkaitz): todos de un vistazo, sin scroll, solo el nombre y por orden alfabético.
+        <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", padding: "12px 20px 16px", color: "#111" }}>
+          <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 10 }}>¿De qué rival?</div>
+          <div style={{
+            flex: 1, minHeight: 0, display: "grid", gap: 10,
+            gridTemplateColumns: "repeat(3, 1fr)", gridAutoRows: "1fr",
+          }}>
+            {p.lista.map((h) => (
+              <button key={h.clave} type="button" onClick={(e) => { e.stopPropagation(); p.onElegir(h); }}
+                style={{ display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center",
+                  padding: "6px 10px", fontSize: 20, fontWeight: 700, borderRadius: 12,
+                  border: "1px solid #bbb", background: "#f4f4f5", color: "#0d4a37", minHeight: 0 }}>
+                {h.rival || h.codigo || h.clave}
+              </button>
+            ))}
           </div>
-          {p.lista.map((h) => (
-            <button key={h.clave} type="button" onClick={(e) => { e.stopPropagation(); p.onElegir(h); }}
-              style={{ display: "block", width: "100%", textAlign: "left", padding: "14px 16px", marginBottom: 8,
-                fontSize: 18, borderRadius: 10, border: "1px solid #bbb", background: "#f4f4f5", color: "#111" }}>
-              <strong>{h.rival || h.codigo || h.clave}</strong>
-              <span style={{ color: "#555", fontSize: 14 }}>
-                {h.jornada ? `  ·  J${h.jornada}` : ""}{h.fecha ? `  ·  ${h.fecha.split("-").reverse().join("/")}` : ""}
-              </span>
-            </button>
-          ))}
-        </div>
         </div>
       )}
     </div>
