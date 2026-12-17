@@ -17,7 +17,9 @@
  */
 import { useSyncExternalStore } from "react";
 import { db } from "./db";
-import { CLIENTE_ID, SERVIDOR_ACTIVO, URL_SERVIDOR, VERSION_CRONO } from "./clientes";
+import { CLIENTE_ID, SERVIDOR_ACTIVO, URL_SERVIDOR, VERSION_CRONO, HOJA_TIRADORES_ACTIVA } from "./clientes";
+import { sincronizarHojas, type ResumenHojas } from "./hojaTiradores";
+import { almacenHojas } from "./hojaTiradoresAlmacen";
 import { ID_PARTIDO_EJEMPLO } from "./partidoEjemplo";
 import { ROSTER } from "./clientes";
 import { validarArchivo } from "./importarPartido";
@@ -115,6 +117,33 @@ export async function subirAhora(): Promise<void> {
   try { await elMotor().pasada(); } catch (e) { console.warn("[servidor] pasada", e); }
 }
 
+// ── La hoja de tiradores del rival (17/12/2026; lib/hojaTiradores.ts) ─────
+//
+// Solo el crono del Inter. Se baja al iPad cuando hay red (al abrir el crono,
+// al volver la red y al volver a la app, no más de una vez cada 5 min) para
+// verla después en el pabellón sin cobertura. Nunca toca los partidos.
+
+export const ENTRE_HOJAS_MS = 5 * 60_000;
+let ultimaHojas = 0;
+let hojasEnMarcha: Promise<ResumenHojas | null> | null = null;
+
+/** Pone al día las hojas guardadas. `forzar` = sin esperar los 5 min. null =
+ *  no tocaba (otro club, sin llave, sin red o hace poco). Nunca lanza. */
+export function traerHojas(forzar = false): Promise<ResumenHojas | null> {
+  // Sin haber pasado por el inicio, la llave se lee de donde se guardó.
+  const s = HOJA_TIRADORES_ACTIVA ? (estado.sesion ?? leerSesionGuardada()) : null;
+  if (!s) return Promise.resolve(null);
+  if (hojasEnMarcha) return hojasEnMarcha;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return Promise.resolve(null);
+  if (!forzar && Date.now() - ultimaHojas < ENTRE_HOJAS_MS) return Promise.resolve(null);
+  ultimaHojas = Date.now();
+  hojasEnMarcha = sincronizarHojas({ fetch: (u, i) => fetch(u, i), sesion: { url: s.url, token: s.token }, almacen: almacenHojas })
+    .then((r) => { if (r.fallo === "sin_llave") perderSesion(); return r; })
+    .catch((e) => { console.warn("[servidor] hojas", e); return null; })
+    .finally(() => { hojasEnMarcha = null; });
+  return hojasEnMarcha;
+}
+
 /** Arranca la subida automática (una vez por pestaña). Devuelve cómo pararla. */
 export function arrancarSincronizacion(): () => void {
   if (!SERVIDOR_ACTIVO || typeof window === "undefined" || iniciado) return () => {};
@@ -122,7 +151,8 @@ export function arrancarSincronizacion(): () => void {
   publicar({ sesion: leerSesionGuardada() });
   const m = elMotor();
   void m.cargar().then(subirAhora).catch(() => {});
-  const despierta = () => { m.despertar(); void subirAhora(); };
+  void traerHojas();
+  const despierta = () => { m.despertar(); void subirAhora(); void traerHojas(); };
   const alVer = () => { if (document.visibilityState === "visible") despierta(); };
   window.addEventListener("online", despierta);
   document.addEventListener("visibilitychange", alVer);
@@ -158,6 +188,7 @@ export async function conectar(contrasena: string, nombreAparato: string): Promi
     publicar({ sesion: r.sesion, caducada: false });
     elMotor().despertar();
     void subirAhora();
+    void traerHojas(true);
   }
   return r;
 }

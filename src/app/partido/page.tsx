@@ -27,6 +27,7 @@ import { estadoFin } from "@/lib/finPartido";
 import { pjRivalActivo } from "@/lib/situacionesNumericas";
 import { vueltaExpulsion } from "@/lib/vueltaExpulsion";
 import { cuantosDeshacer } from "@/lib/deshacer";
+import { BotonTiradores } from "@/components/HojaTiradores";
 import { useSoloMirar, useSeguirEnDirecto, BannerSoloMirar } from "@/components/ServidorClub";
 import {
   CabeceraNueva, BotonTiempoNuevo, HerramientasNueva, PistaNueva, BanquilloNuevo,
@@ -824,6 +825,7 @@ export default function PartidoPage() {
           tmRival={sTM.rival}
           sol={modoSol}
           onSol={() => setModoSol(!modoSol)}
+          botonExtra={<BotonTiradores partidoId={cfg.partido_id} rival={cfg.rival} />}
           extra={<>
             {sFalt.inter === 4 && <span className="pz-aviso-falta bg-amber-600">{ic(t("part_inter_4falta", { equipo: NOMBRE_CORTO_TC }))}</span>}
             {sFalt.inter === 5 && <span className="pz-aviso-falta bg-orange-600">{ic(t("part_inter_5falta", { equipo: NOMBRE_CORTO_TC }))}</span>}

@@ -337,6 +337,8 @@ export function HerramientasNueva(props: {
   onSol: () => void;
   /** Avisos de faltas y tarjetas del rival (mismos textos que el clásico). */
   extra: ReactNode;
+  /** Botón suelto antes del de sol/pabellón (hoy: «Tiradores», solo Inter). */
+  botonExtra?: ReactNode;
 }) {
   const p = props;
   return (
@@ -375,6 +377,7 @@ export function HerramientasNueva(props: {
           {t("part_tm_abbr")} <strong>{p.tmNos}</strong><span className="barra">/</span><strong>{p.tmRival}</strong>
         </span>
         {p.extra}
+        {p.botonExtra}
         <button className="pz-btn pz-sol" onClick={p.onSol}
           title={p.sol ? t("pz_tema_pabellon") : t("pz_tema_sol")} aria-label={p.sol ? t("pz_tema_pabellon") : t("pz_tema_sol")}>
           {p.sol ? <Ico.luna /> : <Ico.sol />}

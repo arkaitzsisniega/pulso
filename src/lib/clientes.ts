@@ -27,6 +27,7 @@
  * varias por si algún club quiere una por persona del cuerpo técnico.
  */
 import { ROSTER_DEMO, type Jugador } from "@/lib/roster";
+import { hojaActiva } from "@/lib/hojaTiradores";
 import { estadoDe, leerGuardada, leerSobre, type EstadoPlantilla, type PlantillaGuardada } from "@/lib/plantillaCifrada";
 import type { ParColor } from "@/lib/tema";
 import type { CompeticionesClub } from "@/lib/competiciones";
@@ -274,6 +275,11 @@ export const ES_DEL_INTER: boolean = ["inter", "filial", "juvenil"].includes(CLI
  *  la tabla; el workflow de publicar no la pone nunca. */
 export const SERVIDOR_ACTIVO: boolean =
   CLIENTE.servidor || process.env.NEXT_PUBLIC_SERVIDOR === "1";
+
+/** ¿Lleva este crono el botón «Tiradores» (la hoja de tiradores del rival,
+ *  17/12/2026)? SOLO el Inter: filial, juvenil, demo y clubes nuevos no cambian
+ *  nada (ni botón, ni base, ni peticiones). Ver lib/hojaTiradores.ts. */
+export const HOJA_TIRADORES_ACTIVA: boolean = hojaActiva(CLIENTE_ID, SERVIDOR_ACTIVO);
 
 // Roster activo y derivados (lo que consumen los componentes). Reemplaza a los
 // antiguos exports de `roster.ts` (que ahora solo guarda los datos crudos).
