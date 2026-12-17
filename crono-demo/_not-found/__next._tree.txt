@@ -1,4 +1,4 @@
 :HL["/pulso/crono-demo/_next/static/chunks/0rhca8fqda72f.css","style"]
 :HL["/pulso/crono-demo/_next/static/chunks/08c7onul.~v~e.css","style"]
 :HL["/pulso/crono-demo/escudos/pulso.png","image"]
-0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"/_not-found","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"sPMVyZXmJnJoyZaLzsxeQ"}
+0:{"tree":{"name":"","param":null,"prefetchHints":16,"slots":{"children":{"name":"/_not-found","param":null,"prefetchHints":0,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":0,"slots":null}}}}},"staleTime":300,"buildId":"GiA3CT_XvN3bhFnGbOSzW"}
