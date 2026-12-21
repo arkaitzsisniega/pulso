@@ -115,7 +115,7 @@ console.log("── Validación ──");
 console.log("── Duplicados directo + vídeo ──");
 {
   const directo = partido("p_d", { cfg: { partido_id: "J1.FICTICIO" }, act: 1 });
-  const video = partido("p_v", { cfg: { partido_id: "OTRO.CODIGO" }, modo: "video", act: 2 });
+  const video = partido("p_v", { cfg: { partido_id: "J2.OTRO" }, modo: "video", act: 2 });
   ok(otrosMismoPartido(directo, [directo, video]).length === 0, "antes: códigos distintos, partidos distintos");
   ok(quitarDuplicadosVideo([directo, video]).cuentan.length === 2, "antes: cuentan los dos");
   const vEd = aplicarCabecera(video, { partido_id: "j1.ficticio" });

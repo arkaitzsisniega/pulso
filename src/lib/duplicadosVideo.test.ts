@@ -14,10 +14,10 @@ function ok(cond: boolean, msg: string) {
   console.log(`  ❌ ${msg}`);
 }
 
-function partido(id: string, o: { modo?: "directo" | "video"; pid?: string; fecha: string; rival: string; act: number }): Partido {
+function partido(id: string, o: { modo?: "directo" | "video"; pid?: string; fecha: string; rival: string; act: number; comp?: string }): Partido {
   return {
     id, estado: "finalizado", modo: o.modo, actualizado: o.act,
-    config: { partido_id: o.pid ?? "", fecha: o.fecha, rival: o.rival } as Partido["config"],
+    config: { partido_id: o.pid ?? "", fecha: o.fecha, rival: o.rival, competicion: o.comp ?? "LIGA" } as Partido["config"],
   } as Partido;
 }
 const ids = (ps: Partido[]) => ps.map((p) => p.id).sort().join(",");
@@ -49,8 +49,26 @@ console.log("Sin partido_id: misma fecha y rival con tildes y mayúsculas:");
 console.log("Distinto partido_id en los dos: son partidos distintos:");
 {
   const a = partido("a", { modo: "directo", pid: "J1.X", fecha: "2026-10-15", rival: "X", act: 1 });
-  const b = partido("b", { modo: "video", pid: "COPA.X", fecha: "2026-10-15", rival: "X", act: 2 });
+  const b = partido("b", { modo: "video", pid: "COPA.X", fecha: "2026-10-15", rival: "X", act: 2, comp: "COPA_MADRID" });
   ok(quitarDuplicadosVideo([a, b]).cuentan.length === 2, "los dos cuentan");
+}
+
+console.log("Código escrito de otra forma en directo y en vídeo (J12 y J13, 21/12/2026):");
+{
+  const d = partido("d", { modo: "directo", pid: "APERTURA 13", fecha: "2026-12-18", rival: "O RIVAL", act: 9 });
+  const v = partido("v", { modo: "video", pid: "J13APERTURA", fecha: "2026-12-18", rival: "ORIVAL", act: 5 });
+  ok(ids(quitarDuplicadosVideo([d, v]).cuentan) === "v", "cuenta una vez, el de vídeo");
+  const v2 = partido("v2", { modo: "video", pid: "J13APERTURA", fecha: "2026-12-20", rival: "ORIVAL", act: 5 });
+  ok(mismoPartido(d, v2), "misma jornada y rival, fecha del repaso: el mismo");
+  const j14 = partido("j14", { modo: "video", pid: "J14 APERTURA", fecha: "2026-12-18", rival: "O RIVAL", act: 5 });
+  ok(!mismoPartido(d, j14), "otra jornada = otro partido");
+  const p1 = partido("p1", { modo: "directo", pid: "PLAYOFF 1", fecha: "2027-05-14", rival: "X", act: 1, comp: "PLAYOFF" });
+  const p2 = partido("p2", { modo: "video", pid: "PLAYOFF 2", fecha: "2027-05-16", rival: "X", act: 2, comp: "PLAYOFF" });
+  ok(!mismoPartido(p1, p2), "dos partidos de playoff contra el mismo rival no se juntan");
+  const vuelta = partido("vt", { modo: "video", pid: "J13 CLAUSURA", fecha: "2027-04-10", rival: "O RIVAL", act: 2 });
+  ok(!mismoPartido(d, vuelta), "la vuelta es otro partido");
+  const d2 = partido("d2", { modo: "directo", pid: "OTRO", fecha: "2026-12-18", rival: "O RIVAL", act: 2 });
+  ok(!mismoPartido(d, d2), "dos directos con código distinto no se juntan");
 }
 
 console.log("Dos vídeos del mismo partido (+ su directo):");

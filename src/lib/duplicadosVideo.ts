@@ -8,6 +8,11 @@
  *   · MISMO partido = el mismo `config.partido_id` si los DOS lo tienen; si
  *     alguno no lo tiene, la misma fecha (`config.fecha`) y el mismo rival
  *     (sin tildes ni mayúsculas).
+ *   · Y un DIRECTO y un VÍDEO con códigos distintos también son el mismo si
+ *     coinciden competición, rival y día (21/12/2026: la J13 fue «APERTURA 13»
+ *     · «O PARRULO» en directo y «J13APERTURA» · «OPARRULO» en vídeo, y salían
+ *     dos partidos). Con el mismo número de jornada se admiten 3 días de
+ *     diferencia. Los espacios y los puntos del código y del rival no cuentan.
  *   · Si de un partido hay versión de vídeo, cuenta SOLO la de vídeo. Con dos
  *     de vídeo, la última modificada (`actualizado`).
  *   · Un partido solo en directo cuenta tal cual.
@@ -26,6 +31,22 @@ export function normalizarTexto(s: string | undefined | null): string {
     .trim();
 }
 
+/** «O Parrulo» = «OPARRULO», «J13 APERTURA» = «J13APERTURA»: sin nada que no sea letra o número. */
+function compacto(s: string | undefined | null): string {
+  return normalizarTexto(s).replace(/[^a-z0-9]/g, "");
+}
+
+/** El número de jornada del código («APERTURA 13», «J13APERTURA» → 13), si solo hay uno. */
+function numeroDe(id: string): string | null {
+  const n = id.match(/\d+/g);
+  return n && n.length === 1 ? String(Number(n[0])) : null;
+}
+
+function diasEntre(a: string, b: string): number {
+  const d = Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+  return Number.isFinite(d) ? d : Infinity;
+}
+
 export function esVideo(p: Partido): boolean {
   return p.modo === "video";
 }
@@ -34,11 +55,18 @@ export function esVideo(p: Partido): boolean {
 export function mismoPartido(a: Partido, b: Partido): boolean {
   const ca = a.config, cb = b.config;
   if (!ca || !cb) return false;
-  const ida = normalizarTexto(ca.partido_id), idb = normalizarTexto(cb.partido_id);
-  if (ida && idb) return ida === idb;
+  const ida = compacto(ca.partido_id), idb = compacto(cb.partido_id);
+  if (ida && idb && ida === idb) return true;
   const fa = (ca.fecha ?? "").trim(), fb = (cb.fecha ?? "").trim();
-  const ra = normalizarTexto(ca.rival), rb = normalizarTexto(cb.rival);
-  return !!fa && !!ra && fa === fb && ra === rb;
+  const ra = compacto(ca.rival), rb = compacto(cb.rival);
+  if (!fa || !fb || !ra || ra !== rb) return false;
+  if (!ida || !idb) return fa === fb;
+  // Códigos distintos: solo si uno es el directo y el otro el vídeo.
+  if (esVideo(a) === esVideo(b)) return false;
+  if (compacto(ca.competicion) !== compacto(cb.competicion)) return false;
+  const na = numeroDe(ida), nb = numeroDe(idb);
+  if (na && nb && na !== nb) return false;
+  return fa === fb || (!!na && na === nb && diasEntre(fa, fb) <= 3);
 }
 
 export interface SinDuplicados {
