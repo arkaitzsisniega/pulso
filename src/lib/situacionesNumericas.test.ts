@@ -168,13 +168,13 @@ console.log("── Las cuatro situaciones ──");
   igual(textoCuando("expulsion_nuestra", fc("expulsion_nuestra").momentos),
         "A (#7): a falta de 10:00 (1T), gol a los 1:00", "texto · nuestra roja");
   igual(textoCuando("expulsion_rival", fc("expulsion_rival").momentos),
-        "#5: a falta de 1:30 (2T), gol a los 1:00", "texto · su roja");
+        "su #5: a falta de 1:30 (2T), gol a los 1:00", "texto · su roja");
   igual(textoCuando("resto", c.resto.momentos), "", "el resto no lleva «Cuándo»");
   igual(textoCuando("pj_rival", fc("pj_rival").momentos, "it"),
         "1ª volta: a 15:00 dalla fine (1T)", "texto en italiano");
   igual(etiquetaCuando("en"), "When", "etiqueta en inglés");
   igual(textoCuando("expulsion_rival", fc("expulsion_rival").momentos, "en"),
-        "#5: 1:30 left (2H), goal after 1:00", "en inglés la parte es 2H, no 2T (30/11)");
+        "their #5: 1:30 left (2H), goal after 1:00", "en inglés la parte es 2H, no 2T (30/11)");
   // Sin dorsales (el informe sin roster): sale el nombre solo.
   igual(textoCuando("expulsion_nuestra", fila("expulsion_nuestra").momentos),
         "A: a falta de 10:00 (1T), gol a los 1:00", "sin dorsal, solo el nombre");
@@ -209,7 +209,7 @@ console.log("── Cuándo: 1.ª vez de cada parte, reloj hacia arriba, cómo a
   igual(textoCuando("expulsion_nuestra", g("expulsion_nuestra").momentos),
         "B: a falta de 18:20 (1T), los 2:00 enteros", "expulsión que dura sus 2:00");
   igual(textoCuando("expulsion_rival", g("expulsion_rival").momentos),
-        "#9: a falta de 0:50 (2T), acabó el partido a los 0:50", "expulsión que acaba con el partido");
+        "su #9: a falta de 0:50 (2T), acabó el partido a los 0:50", "expulsión que acaba con el partido");
 }
 
 console.log("── Expulsión que cambia de parte ──");
