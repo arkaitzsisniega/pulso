@@ -463,7 +463,7 @@ export function BanquilloNuevo(props: { fichas: FichaBanquillo[]; columnas: numb
   return (
     <div className="pz-bloque pz-capa flex-[25] min-h-[110px]">
       <h2><span className="pz-etq">{cab}</span>{ayuda && <span className="ayuda">{ayuda}</span>}</h2>
-      <div className="grid gap-1.5 flex-1 min-h-0 auto-rows-fr"
+      <div className={`grid gap-1.5 flex-1 min-h-0 auto-rows-fr${props.fichas.length > props.columnas ? " pz-dos-filas" : ""}`}
         style={{ gridTemplateColumns: `repeat(${props.columnas}, minmax(0, 1fr))` }}>
         {props.fichas.map((f) => {
           const c = f.expulsado ? "var(--roja)"

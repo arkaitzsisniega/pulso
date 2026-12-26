@@ -293,6 +293,10 @@
   display: flex; gap: 6px; align-items: center; min-width: 0;
   grid-column: 1 / -1; /* fila propia: el nombre no compite con el tiempo */
 }
+/* Con dos filas la ficha es baja y ancha: el tiempo vuelve a la derecha del nombre
+   (en tres líneas se cortaba por abajo). */
+.pz-dos-filas .pz-tb .n { grid-column: 1; }
+.pz-dos-filas .pz-tb .sent { grid-column: 2; grid-row: 1 / 3; }
 .pz-tb .n span.txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pz-tb .n .pz-dorsal { height: 20px; min-width: 24px; font-size: 13px; }
 .pz-tb .n .pz-tarjeta { width: 11px; height: 15px; }
